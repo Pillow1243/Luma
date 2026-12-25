@@ -128,6 +128,19 @@ async function main() {
 
     const blocking = result.violations.filter((v) => serious.has(v.impact));
     if (blocking.length) {
+      // Context that explains a themed contrast failure: which document we are
+      // on and what the cascade actually resolved to.
+      const env = await page.evaluate(() => ({
+        url: location.pathname,
+        htmlClass: document.documentElement.className,
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        bodyColor: getComputedStyle(document.body).color,
+      }));
+      console.log(
+        `::notice title=A11y context::${JSON.stringify(env).replace(/"/g, "'")}`
+      );
+    }
+    if (blocking.length) {
       // The details matter: CI logs are not always reachable, so the annotation
       // has to name the selector, the offending markup and the axe remedy.
       const detail = blocking

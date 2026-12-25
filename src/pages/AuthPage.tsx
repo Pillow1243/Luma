@@ -98,7 +98,7 @@ export default function AuthPage() {
       </button>
 
       {/* ---------------------------- brand column --------------------------- */}
-      <aside className="relative hidden flex-1 flex-col justify-between overflow-hidden p-12 lg:flex">
+      <aside className="relative hidden flex-1 flex-col justify-between overflow-hidden bg-[#0b0716] p-12 lg:flex">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
@@ -135,7 +135,7 @@ export default function AuthPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.16 }}
-            className="mt-5 text-[15px] leading-relaxed text-slate-400"
+            className="mt-5 text-[15px] leading-relaxed text-white/70"
           >
             Luma is a premium realtime messenger — instant delivery, read receipts,
             ratcheted secret chats, voice waveforms, and calling wrapped in a dark
@@ -154,7 +154,7 @@ export default function AuthPage() {
                 <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-luma-300" />
                 <div>
                   <div className="text-sm font-medium text-white">{f.title}</div>
-                  <div className="text-[13px] text-slate-400">{f.body}</div>
+                  <div className="text-[13px] text-white/65">{f.body}</div>
                 </div>
               </motion.div>
             ))}
