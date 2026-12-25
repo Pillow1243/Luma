@@ -111,11 +111,23 @@ async function main() {
 
     const blocking = result.violations.filter((v) => serious.has(v.impact));
     if (blocking.length) {
-      failures.push(
-        `${scenario.name}: ${blocking
-          .map((v) => `${v.id} (${v.impact}) ×${v.nodes.length} — ${v.help}`)
-          .join("; ")}`
-      );
+      // The details matter: CI logs are not always reachable, so the annotation
+      // has to name the selector, the offending markup and the axe remedy.
+      const detail = blocking
+        .map((v) => {
+          const nodes = v.nodes
+            .slice(0, 4)
+            .map(
+              (node) =>
+                `    ${node.target.join(" ")} | ${node.html.slice(0, 120)} | ${
+                  (node.failureSummary ?? "").replace(/\n/g, " ")
+                }`
+            )
+            .join("\n");
+          return `  ${v.id} (${v.impact}) ×${v.nodes.length} — ${v.help}\n${nodes}`;
+        })
+        .join("\n");
+      failures.push(`${scenario.name}:\n${detail}`);
     }
     console.log(
       `${blocking.length ? "✗" : "✓"} ${scenario.name} — ${
@@ -134,7 +146,7 @@ async function main() {
       console.error(`  · ${failure}`);
       // Workflow command: surfaces in the job annotation even when the log
       // cannot be downloaded.
-      console.log(`::error title=Accessibility::${failure.replace(/\n/g, " ").slice(0, 900)}`);
+      console.log(`::error title=Accessibility::${failure.replace(/\n/g, "%0A").slice(0, 6000)}`);
     }
     process.exit(1);
   }
