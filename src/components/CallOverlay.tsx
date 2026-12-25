@@ -21,7 +21,7 @@ function RemoteTile({ stream, name }: { stream: MediaStream; name: string }) {
   return <div className="relative grid min-h-0 place-items-center overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-violet-950 to-slate-900">
     <div className="absolute inset-0 grid place-items-center"><span className="grid h-20 w-20 place-items-center rounded-full bg-luma-gradient text-3xl font-semibold">{name.slice(0, 1).toUpperCase()}</span></div>
     <StreamVideo stream={stream} className={`relative h-full w-full object-cover ${hasVideo ? "opacity-100" : "opacity-0"}`} />
-    <span className="absolute bottom-3 left-3 rounded-full bg-black/45 px-3 py-1 text-xs backdrop-blur">{name}</span>
+    <span className="absolute bottom-3 start-3 rounded-full bg-black/45 px-3 py-1 text-xs backdrop-blur">{name}</span>
   </div>;
 }
 function Control({ label, onClick, danger, active, children, disabled = false }: { label: string; onClick: () => void; danger?: boolean; active?: boolean; disabled?: boolean; children: React.ReactNode }) {
@@ -49,16 +49,16 @@ export function CallOverlay({ incoming, view, onAccept, onDecline, onEnd, onMute
   if (!view) return null;
   return <div role="dialog" aria-modal="true" aria-label="Active call" className="fixed inset-0 z-[500] flex flex-col bg-[#090716] text-white">
     <header className="safe-top flex items-center justify-between gap-4 border-b border-white/[.08] px-5 py-4">
-      <div><p className="text-[10px] font-semibold uppercase tracking-[.22em] text-luma-300">Luma {view.call.kind} call</p><h2 className="mt-1 text-lg font-semibold">{view.title}</h2></div>
-      <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300"><span className={`mr-2 inline-block h-2 w-2 rounded-full ${view.phase === "active" ? "bg-emerald-400" : "animate-pulse bg-amber-400"}`} />{view.phase === "calling" ? "Calling…" : view.phase === "connecting" ? "Connecting…" : "Connected"}</span>
+      <div><p className="text-[11px] font-semibold uppercase tracking-[.22em] text-luma-300">Luma {view.call.kind} call</p><h2 className="mt-1 text-lg font-semibold">{view.title}</h2></div>
+      <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300"><span className={`me-2 inline-block h-2 w-2 rounded-full ${view.phase === "active" ? "bg-emerald-400" : "animate-pulse bg-amber-400"}`} />{view.phase === "calling" ? "Calling…" : view.phase === "connecting" ? "Connecting…" : "Connected"}</span>
     </header>
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3 sm:p-6">
       {view.remote.length ? <div className={`grid h-full w-full max-w-6xl gap-3 ${view.remote.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
         {view.remote.map((remote) => <RemoteTile key={remote.userId} stream={remote.stream} name={remote.name} />)}
       </div> : <div className="flex flex-col items-center text-center"><div className="grid h-28 w-28 place-items-center rounded-full bg-luma-gradient text-4xl font-semibold shadow-glow">{view.title.slice(0, 1).toUpperCase()}</div><p className="mt-5 text-xl font-medium">{view.title}</p><p className="mt-2 text-sm text-slate-400">{view.phase === "calling" ? "Waiting for an answer…" : "Connecting…"}</p></div>}
-      {view.call.kind === "video" && <div className="absolute right-5 top-5 h-32 w-24 overflow-hidden rounded-2xl border border-white/20 bg-slate-900 shadow-2xl sm:h-40 sm:w-32">
+      {view.call.kind === "video" && <div className="absolute end-5 top-5 h-32 w-24 overflow-hidden rounded-2xl border border-white/20 bg-slate-900 shadow-2xl sm:h-40 sm:w-32">
         {!view.cameraOff ? <StreamVideo stream={view.local} muted className="h-full w-full scale-x-[-1] object-cover" /> : <div className="grid h-full place-items-center"><CameraOff className="h-6 w-6 text-slate-500" /></div>}
-        <span className="absolute bottom-2 left-2 rounded bg-black/50 px-1.5 py-0.5 text-[10px]">You</span>
+        <span className="absolute bottom-2 start-2 rounded bg-black/50 px-1.5 py-0.5 text-[11px]">You</span>
       </div>}
     </div>
     <footer className="safe-bottom flex flex-col items-center border-t border-white/[.08] bg-black/20 px-3 pt-4 pb-5">
@@ -68,7 +68,7 @@ export function CallOverlay({ incoming, view, onAccept, onDecline, onEnd, onMute
         <Control label={view.sharing ? "Stop share" : "Share"} onClick={onShare} active={view.sharing}><MonitorUp className="h-5 w-5" /></Control>
         <Control label="End" onClick={onEnd} danger><PhoneOff className="h-5 w-5" /></Control>
       </div>
-      {!hasOwnTurnCredentials && <p className="mt-4 max-w-lg text-center text-[10px] text-amber-200/70">Using public relay example credentials. Some networks may require a configured TURN service.</p>}
+      {!hasOwnTurnCredentials && <p className="mt-4 max-w-lg text-center text-[11px] text-amber-200/70">Using public relay example credentials. Some networks may require a configured TURN service.</p>}
     </footer>
   </div>;
 }

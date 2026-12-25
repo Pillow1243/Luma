@@ -70,7 +70,7 @@ export function LumaWordmark({ size = 34 }: { size?: number }) {
       <LumaMark size={size} className="drop-shadow-[0_6px_18px_rgba(139,92,246,0.55)]" />
       <div className="leading-none">
         <div className="text-[19px] font-semibold tracking-tight text-white">Luma</div>
-        <div className="mt-1 text-[10px] font-medium uppercase tracking-[0.2em] text-luma-300/70">
+        <div className="mt-1 text-[11px] font-medium uppercase tracking-[0.2em] text-luma-300/70">
           messenger
         </div>
       </div>

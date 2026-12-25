@@ -19,7 +19,8 @@ and a native Android app.
 
 ## Features
 
-- **Ratcheted secret mode** — opt-in per direct chat using X3DH-style prekey
+- **Ratcheted secret mode** — opt-in per direct chat (device-side and one-sided
+  until both participants enable it; the chat header says so) using X3DH-style prekey
   bundles + Double Ratchet (`luma:e2ee:v2:`) with AES-256-GCM encrypted text,
   voice notes, and attachments, 60-digit safety numbers + fingerprint emojis, and
   peer key-change alerts; read [the architecture & limitations](docs/UPGRADE.md).
@@ -58,8 +59,14 @@ and a native Android app.
   badge with a bell tray, plus Web Push via the service worker.
 - **Pins & disappearing messages** — pin messages to a chat; set a per-chat
   TTL for self-destructing messages (enforced server-side by `pg_cron`).
-- **Search** — full-text-ish message search (term/chat/sender/media) and
-  people & channel discovery.
+- **Search** — the sidebar searches message bodies across every chat and jumps
+  to the hit; the in-chat search filters by term, sender and media, and people
+  and channel discovery live in the new-chat sheet.
+- **Link previews** — OpenGraph title/description cards from the SSRF-guarded
+  `link-preview` Edge Function (images stay blocked by the CSP on purpose).
+- **Real light theme** — surfaces, borders and text are remapped, not just the
+  wallpaper; five accent palettes, message-size scaling and three wallpapers.
+- **Privacy & Terms** in-app (`/privacy`, `/terms`, English + Persian).
 - **Blocking & reporting** — block a user and their messages are rejected at
   the database; report a message for admin review.
 - **Forwarding, replies, reactions** with an animated picker and per-emoji
@@ -149,11 +156,14 @@ Env vars:
 | `VITE_APP_URL` | public web URL |
 | `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL` | optional Open Relay/Metered configuration; example credentials are not guaranteed |
 | `VITE_GIPHY_API_KEY` | optional GIPHY developer key; built-in stickers work without it |
+| `VITE_VAPID_PUBLIC_KEY` | optional Web Push key; without it the app falls back to local notifications while the tab is open |
+| `VITE_ERROR_ENDPOINT` | optional JSON endpoint for client error reports (Sentry tunnel, GlitchTip, an Edge Function) |
 
 ## Build
 
 ```bash
-npm test          # IndexedDB, crypto, call and idempotency unit tests
+npm test          # IndexedDB, crypto, call, limits and idempotency unit tests
+npm run lint      # typecheck + eslint (react-hooks, react-refresh)
 npm run build     # typecheck + production bundle → dist/
 npm run preview   # serve the production bundle
 ```
@@ -181,6 +191,11 @@ All three run in CI on every push and pull request. Setup and troubleshooting:
 
 Security posture, the audit that produced it, and an honest comparison with
 Telegram: **[docs/SECURITY.md](docs/SECURITY.md)**.
+
+A full review of security, UI, accessibility, Persian/RTL and performance —
+scored, with every fix tracked: **[docs/AUDIT-fa.md](docs/AUDIT-fa.md)** (Persian).
+Auth console settings that no repository can apply:
+**[docs/AUTH-HARDENING.md](docs/AUTH-HARDENING.md)**.
 
 ### Live authorization suite (needs real accounts)
 

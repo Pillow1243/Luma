@@ -57,7 +57,8 @@ import {
   uploadChatMedia,
   validateUpload,
 } from "../lib/data";
-import { previewOf, relativeDay, shouldShowDayGroup } from "../lib/format";
+import { relativeDay, shouldShowDayGroup } from "../lib/format";
+import { MAX_MESSAGE_CHARS, MAX_SECRET_MESSAGE_CHARS } from "../lib/limits";
 import type { CallRecord, ChatSummary, Message, MessageWithMeta, Reaction } from "../lib/types";
 import { useToast } from "../context/ToastContext";
 import { useTheme } from "../context/ThemeContext";
@@ -141,6 +142,8 @@ export function ChatWindow({
   const [unreadCutoff, setUnreadCutoff] = useState<string | null>(null);
 
   const scroller = useRef<HTMLDivElement>(null);
+  const knownIds = useRef<Set<string>>(new Set());
+  const lastMarkRead = useRef(0);
   const typingTimer = useRef<number | null>(null);
   const prevScrollHeight = useRef(0);
   const changes = useRef<{ sequence: number; byId: Map<string, number> }>({
@@ -312,6 +315,17 @@ export function ChatWindow({
     return () => window.removeEventListener("luma:outbox-sent", sent);
   }, [chatId, markChanged]);
 
+  useEffect(() => {
+    knownIds.current = new Set(messages.map((m) => m.id));
+  }, [messages]);
+
+  const markReadThrottled = useCallback(() => {
+    const now = Date.now();
+    if (now - lastMarkRead.current < 2500) return;
+    lastMarkRead.current = now;
+    markRead(chatId, meId).catch(() => {});
+  }, [chatId, meId]);
+
   const allMessages = useMemo(() => {
     const ids = new Set(messages.map((m) => m.id));
     const pending: MessageWithMeta[] = outbox
@@ -413,7 +427,7 @@ export function ChatWindow({
           );
           if (row.sender_id !== meId) {
             if (row.body?.trim() === "🎉") celebrate();
-            markRead(chatId, meId).catch(() => {});
+            markReadThrottled();
           }
         }
       )
@@ -453,7 +467,9 @@ export function ChatWindow({
         { event: "*", schema: "public", table: "message_reactions" },
         (payload) => {
           const row = (payload.new ?? payload.old) as Reaction;
-          if (!row?.message_id) return;
+          // Reactions arrive for every chat the user can read; ignore the ones
+          // that are not in this conversation before touching state.
+          if (!row?.message_id || !knownIds.current.has(row.message_id)) return;
           markChanged(row.message_id);
           setMessages((prev) =>
             prev.map((m) => {
@@ -575,9 +591,9 @@ export function ChatWindow({
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 260;
     if (nearBottom && timeline.length > 0) {
       requestAnimationFrame(() => scrollToBottom("auto"));
-      markRead(chatId, meId).catch(() => {});
+      markReadThrottled();
     }
-  }, [timeline.length, chatId, meId, scrollToBottom]);
+  }, [timeline.length, chatId, scrollToBottom, markReadThrottled]);
 
   async function loadOlder() {
     if (loadingOlder || !hasMore || messages.length === 0) return;
@@ -590,7 +606,7 @@ export function ChatWindow({
       if (older.length < 60) setHasMore(false);
     } catch {
       prevScrollHeight.current = 0;
-      toast.push("Could not load older messages", "error");
+      toast.push(t("couldNotLoadOlder"), "error");
     } finally {
       setLoadingOlder(false);
     }
@@ -651,11 +667,14 @@ export function ChatWindow({
       if (secretMode) {
         if (!peer || kind !== "direct")
           throw new Error("Secret mode is available in direct chats only.");
+        if (body.length > MAX_SECRET_MESSAGE_CHARS) {
+          throw new Error(`${t("messageTooLong")} — ${t("messageLimit")} ${MAX_SECRET_MESSAGE_CHARS}`);
+        }
         const expMs = Date.now() + 24 * 60 * 60 * 1000;
         outgoing = await encryptSecretText(meId, peer.id, chatId, body, { expiresAt: expMs });
         expiresAt = new Date(expMs).toISOString();
-      } else if (body.length > 5000) {
-        throw new Error("Messages are limited to 5000 characters.");
+      } else if (body.length > MAX_MESSAGE_CHARS) {
+        throw new Error(`${t("messageTooLong")} — ${t("messageLimit")} ${MAX_MESSAGE_CHARS}`);
       }
       const messageId = await enqueue({
         chatId,
@@ -695,7 +714,7 @@ export function ChatWindow({
         setSecretInfo(info);
         toast.push(t("keyChangedWarning"), "error");
       } else {
-        toast.push("Secret mode on (X3DH + Double Ratchet). Verify your safety number.", "success");
+        toast.push(t("secretEnabledToast"), "success");
       }
     } catch (error) {
       toast.push((error as Error).message || "Could not enable secret mode", "error");
@@ -858,7 +877,7 @@ export function ChatWindow({
         mediaDuration: src.media_duration ?? null,
         mediaWaveform: src.media_waveform ?? null,
       });
-      toast.push("Forwarded", "success");
+      toast.push(t("forwarded"), "success");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Forward failed", "error");
       throw err;
@@ -910,7 +929,7 @@ export function ChatWindow({
     );
     try {
       await deleteMessageForEveryone(message.id, message.media_path);
-      toast.push("Message deleted for everyone", "success");
+      toast.push(t("deletedForEveryone"), "success");
     } catch (err) {
       toast.push(
         err instanceof Error ? err.message : "Only the sender or an admin can delete this",
@@ -954,7 +973,7 @@ export function ChatWindow({
     if (!id) return;
     const body = editDraft.trim();
     if (!body) {
-      toast.push("Message cannot be empty", "error");
+      toast.push(t("messageEmpty"), "error");
       return;
     }
     try {
@@ -996,7 +1015,7 @@ export function ChatWindow({
         else next.delete(message.id);
         return next;
       });
-      toast.push("Could not update Starred", "error");
+      toast.push(t("couldNotStar"), "error");
     }
   }
 
@@ -1010,7 +1029,7 @@ export function ChatWindow({
         reason,
         details,
       });
-      toast.push("Report sent to the chat admins", "success");
+      toast.push(t("reportSent"), "success");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Could not send report", "error");
     }
@@ -1076,7 +1095,7 @@ export function ChatWindow({
           <div className="flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-luma-400 bg-luma-500/15 px-10 py-8 text-center">
             <UploadCloud className="h-10 w-10 text-luma-300" />
             <div className="text-[15px] font-semibold text-white">
-              {secretMode ? "Drop files to encrypt & send" : "Drop files to attach"}
+              {secretMode ? t("secretDropEncrypt") : t("dropToAttach")}
             </div>
           </div>
         </div>
@@ -1084,7 +1103,7 @@ export function ChatWindow({
 
       {/* ------------------------------- header ------------------------------ */}
       <header className="safe-top z-20 flex items-center gap-1 border-b border-white/[0.07] bg-luma-ink/60 px-2.5 py-2.5 backdrop-blur-2xl sm:px-4">
-        <button onClick={onBack} className="btn-icon lg:hidden" aria-label="Back">
+        <button onClick={onBack} className="btn-icon lg:hidden" aria-label={t("back")}>
           <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
         </button>
 
@@ -1136,8 +1155,8 @@ export function ChatWindow({
           <button
             onClick={() => void toggleSecret()}
             className={`btn-icon h-10 w-10 ${secretMode ? "text-emerald-300" : ""}`}
-            aria-label={secretMode ? "Turn secret text off" : "Turn secret text on"}
-            title={secretMode ? "Secret mode on" : "Enable secret mode"}
+            aria-label={secretMode ? t("turnSecretOff") : t("turnSecretOn")}
+            title={secretMode ? t("secretModeOn") : t("turnSecretOn")}
           >
             {secretMode ? <Lock className="h-[18px] w-[18px]" /> : <LockOpen className="h-[18px] w-[18px]" />}
           </button>
@@ -1148,8 +1167,8 @@ export function ChatWindow({
               onClick={() => void startCall(summary, "audio")}
               disabled={callBusy}
               className="btn-icon h-10 w-10 disabled:opacity-40"
-              aria-label="Start audio call"
-              title="Audio call"
+              aria-label={t("startAudioCall")}
+              title={t("startAudioCall")}
             >
               <Phone className="h-[18px] w-[18px]" />
             </button>
@@ -1157,8 +1176,8 @@ export function ChatWindow({
               onClick={() => void startCall(summary, "video")}
               disabled={callBusy}
               className="btn-icon h-10 w-10 disabled:opacity-40"
-              aria-label="Start video call"
-              title="Video call"
+              aria-label={t("startVideoCall")}
+              title={t("startVideoCall")}
             >
               <Video className="h-[18px] w-[18px]" />
             </button>
@@ -1167,15 +1186,15 @@ export function ChatWindow({
         <button
           onClick={() => setSearchOpen((v) => !v)}
           className="btn-icon hidden h-10 w-10 sm:grid"
-          aria-label="Search messages"
-          title="Search (Ctrl+K)"
+          aria-label={t("searchMessagesButton")}
+          title={`${t("searchMessagesButton")} (Ctrl+K)`}
         >
           <Search className="h-[18px] w-[18px]" />
         </button>
         <button
           onClick={onOpenInfo}
           className="btn-icon hidden h-10 w-10 sm:grid"
-          aria-label="Chat info"
+          aria-label={t("chatInfo")}
         >
           <Info className="h-[18px] w-[18px]" />
         </button>
@@ -1183,7 +1202,7 @@ export function ChatWindow({
           <button
             onClick={() => setHeaderMenuOpen((v) => !v)}
             className="btn-icon h-9 w-9"
-            aria-label="More chat options"
+            aria-label={t("moreOptions")}
             aria-expanded={headerMenuOpen}
           >
             <MoreHorizontal className="h-[18px] w-[18px]" />
@@ -1197,7 +1216,7 @@ export function ChatWindow({
                 }}
                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-xs text-slate-200 hover:bg-white/10"
               >
-                <Search className="h-4 w-4" /> Search messages
+                <Search className="h-4 w-4" /> {t("searchMessagesButton")}
               </button>
               <button
                 onClick={() => {
@@ -1206,7 +1225,7 @@ export function ChatWindow({
                 }}
                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-xs text-slate-200 hover:bg-white/10"
               >
-                <Info className="h-4 w-4" /> Chat info
+                <Info className="h-4 w-4" /> {t("chatInfo")}
               </button>
             </div>
           )}
@@ -1214,11 +1233,29 @@ export function ChatWindow({
       </header>
 
       {secretMode && (
-        <div className="flex flex-wrap items-center justify-center gap-x-2 border-b border-emerald-400/15 bg-emerald-500/[.08] px-3 py-2 text-center text-[11px] text-emerald-200">
-          <Lock className="h-3 w-3" /> {t("secretModeOn")} · 24h TTL ·{" "}
-          <button onClick={() => void verifySecret()} className="font-semibold underline underline-offset-2">
-            {t("safetyCode")}
-          </button>
+        <div
+          role="status"
+          className="flex flex-col items-center gap-1 border-b border-emerald-400/15 bg-emerald-500/[.08] px-3 py-2 text-center text-[11px] text-emerald-200"
+        >
+          <div className="flex flex-wrap items-center justify-center gap-x-2">
+            <Lock className="h-3 w-3" aria-hidden="true" /> {t("secretModeOn")}
+            <span className="rounded-full border border-emerald-400/30 px-1.5 py-px text-[9.5px] uppercase tracking-wide">
+              {t("secretExperimental")}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{t("secretTtlNote")}</span>
+            <button
+              onClick={() => void verifySecret()}
+              className="font-semibold underline underline-offset-2"
+            >
+              {t("safetyCode")}
+            </button>
+          </div>
+          {/* The peer may not have enabled secret mode: say so instead of implying
+              that both sides are encrypted. */}
+          <p className="max-w-md text-[10.5px] leading-snug text-emerald-200/80" dir="auto">
+            {t("secretDeviceBanner")}
+          </p>
         </div>
       )}
 
@@ -1262,7 +1299,7 @@ export function ChatWindow({
                 autoFocus
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search in this conversation…"
+                placeholder={t("searchInThisChat")}
                 className="field py-2.5 pe-10 ps-10 text-[13.5px]"
               />
               {(searchTerm || searchMediaOnly) && (
@@ -1273,7 +1310,7 @@ export function ChatWindow({
                     setSearchFromMe(false);
                   }}
                   className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-slate-500 hover:bg-white/10 hover:text-white"
-                  aria-label="Clear search"
+                  aria-label={t("clearSearch")}
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1337,7 +1374,7 @@ export function ChatWindow({
                   disabled={loadingOlder}
                   className="btn-ghost px-4 py-1.5 text-[12px]"
                 >
-                  {loadingOlder ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Load older messages"}
+                  {loadingOlder ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("loadOlder")}
                 </button>
               </div>
             )}
@@ -1432,10 +1469,10 @@ export function ChatWindow({
                             {showUnreadHere && (
                               <div
                                 className="my-3 flex items-center gap-3"
-                                aria-label="Unread messages below"
+                                aria-label={t("unreadBelow")}
                               >
                                 <div className="h-px flex-1 bg-gradient-to-r from-transparent via-luma-400/60 to-transparent" />
-                                <span className="rounded-full border border-luma-400/40 bg-luma-500/20 px-3 py-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-luma-200">
+                                <span className="rounded-full border border-luma-400/40 bg-luma-500/20 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-luma-200">
                                   Unread
                                 </span>
                                 <div className="h-px flex-1 bg-gradient-to-r from-transparent via-luma-400/60 to-transparent" />
@@ -1494,7 +1531,7 @@ export function ChatWindow({
               setUnreadCutoff(new Date().toISOString());
             }}
             className="sticky bottom-3 z-10 mx-auto flex items-center gap-2 rounded-full border border-luma-400/40 bg-luma-panel/90 px-4 py-2 text-[12px] font-medium text-luma-100 shadow-glow backdrop-blur-xl"
-            aria-label="Scroll to latest"
+            aria-label={t("jumpToLatest")}
           >
             <ArrowDown className="h-4 w-4" />
             {unreadBelow > 0 ? `${unreadBelow} unread` : "Latest"}
@@ -1575,7 +1612,7 @@ export function ChatWindow({
                 onClick={async () => {
                   await trustPeerKey(meId, peer.id, secretInfo.peerPublicKey!, true);
                   setSecretInfo({ ...secretInfo, keyChanged: false, verified: true });
-                  toast.push("Safety number marked verified", "success");
+                  toast.push(t("safetyVerified"), "success");
                 }}
                 className={`btn w-full py-2.5 text-[13px] ${
                   secretInfo.verified && !secretInfo.keyChanged
@@ -1671,22 +1708,30 @@ function EmptyChat({
   name?: string | null;
   searching?: boolean;
 }) {
+  const { t, lang } = useI18n();
+  const tr = (en: string, fa: string) => (lang === "fa" ? fa : en);
   const title = searching
-    ? "No matches"
+    ? t("noResults")
     : kind === "saved"
-      ? "Your private space"
+      ? tr("Your private space", "فضای خصوصی شما")
       : kind === "channel"
-        ? `Welcome to ${name || "the channel"}`
+        ? tr(`Welcome to ${name || "the channel"}`, `به ${name || "کانال"} خوش آمدید`)
         : kind === "group"
-          ? `Welcome to ${name || "the group"}`
-          : "Say hello 👋";
+          ? tr(`Welcome to ${name || "the group"}`, `به ${name || "گروه"} خوش آمدید`)
+          : tr("Say hello 👋", "سلام کنید 👋");
   const body = searching
-    ? "Try a different word or filter."
+    ? t("tryDifferentSearch")
     : kind === "saved"
-      ? "Forward things here, stash links, jot quick notes — everything stays private to you."
+      ? tr(
+          "Forward things here, stash links, jot quick notes — everything stays private to you.",
+          "هر چیزی را اینجا بازارسال کنید، لینک‌ها را نگه دارید و یادداشت بنویسید — همه چیز خصوصی شماست."
+        )
       : kind === "channel"
-        ? "Broadcasts from this channel appear here."
-        : "This is the beginning of your conversation. Messages are stored securely and delivered in real time.";
+        ? tr("Broadcasts from this channel appear here.", "پیام‌های این کانال اینجا نمایش داده می‌شوند.")
+        : tr(
+            "This is the beginning of your conversation. Messages are stored securely and delivered in real time.",
+            "این آغاز گفتگوی شماست. پیام‌ها امن ذخیره و بلادرنگ تحویل داده می‌شوند."
+          );
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 text-center">
       <motion.div

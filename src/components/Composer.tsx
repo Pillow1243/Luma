@@ -17,6 +17,7 @@ import {
 import { bytes } from "../lib/format";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../lib/i18n";
+import { MAX_MESSAGE_CHARS } from "../lib/limits";
 import { StickerPicker } from "./StickerPicker";
 import type { MessageWithMeta, Profile } from "../lib/types";
 import { supabase } from "../lib/supabase";
@@ -438,7 +439,7 @@ export function Composer({
                     : replyTo.body || "Attachment"}
                 </div>
               </div>
-              <button onClick={onCancelReply} className="btn-icon h-8 w-8" aria-label="Cancel reply">
+              <button onClick={onCancelReply} className="btn-icon h-8 w-8" aria-label={t("cancel")}>
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -477,14 +478,14 @@ export function Composer({
               <button
                 onClick={sendVoice}
                 className="grid h-9 w-9 place-items-center rounded-full bg-luma-gradient text-white"
-                aria-label="Send voice message"
+                aria-label={t("send")}
               >
                 <Check className="h-4 w-4" />
               </button>
               <button
                 onClick={discardRecording}
                 className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-rose-200 hover:bg-white/15"
-                aria-label="Discard"
+                aria-label={t("discard")}
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -612,7 +613,7 @@ export function Composer({
             }}
             disabled={disabled || secret}
             className="btn-icon mb-0.5 hidden h-10 w-10 shrink-0 sm:grid disabled:opacity-30"
-            aria-label="Stickers and GIFs"
+            aria-label={t("stickersAndGifs")}
           >
             <Sticker className="h-[18px] w-[18px]" />
           </button>
@@ -621,7 +622,7 @@ export function Composer({
             <button
               onClick={() => setEmojiOpen((v) => !v)}
               className="mb-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-400 transition-colors hover:bg-white/10 hover:text-luma-200"
-              aria-label="Emoji"
+              aria-label={t("emoji")}
             >
               <Smile className="h-[18px] w-[18px]" />
             </button>
@@ -632,7 +633,7 @@ export function Composer({
               }}
               disabled={disabled || secret}
               className="mb-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 sm:hidden disabled:opacity-30"
-              aria-label="Stickers and GIFs"
+              aria-label={t("stickersAndGifs")}
             >
               <Sticker className="h-4 w-4" />
             </button>
@@ -640,8 +641,8 @@ export function Composer({
               onClick={onCreatePoll}
               disabled={disabled || secret || !canUpload}
               className="mb-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 disabled:opacity-30"
-              aria-label="Create poll"
-              title="Create poll"
+              aria-label={t("createPoll")}
+              title={t("createPoll")}
             >
               <BarChart3 className="h-4 w-4" />
             </button>
@@ -690,18 +691,20 @@ export function Composer({
                 }
               }}
               placeholder={placeholder ?? (secret ? t("secretMessagePlaceholder") : t("typeMessage"))}
-              maxLength={secret ? 4000 : 5000}
+              dir="auto"
+              aria-label={secret ? t("secretMessagePlaceholder") : t("typeMessage")}
+              maxLength={secret ? 4000 : MAX_MESSAGE_CHARS}
               className="max-h-[148px] min-h-[38px] flex-1 resize-none bg-transparent px-1 py-2 text-[14.5px] leading-[1.45] text-slate-100 placeholder-slate-500 focus:outline-none"
             />
-            {charCount > (secret ? 3200 : 1500) && (
+            {charCount > (secret ? 3200 : MAX_MESSAGE_CHARS - 500) && (
               <span
-                className={`pointer-events-none absolute -top-2 end-3 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                  charCount > (secret ? 3800 : 4800)
+                className={`pointer-events-none absolute -top-2 end-3 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  charCount > (secret ? 3800 : MAX_MESSAGE_CHARS - 200)
                     ? "bg-rose-500/20 text-rose-200"
                     : "bg-white/10 text-slate-400"
                 }`}
               >
-                {charCount}/{secret ? 4000 : 5000}
+                {charCount}/{secret ? 4000 : MAX_MESSAGE_CHARS}
               </span>
             )}
           </div>
@@ -721,7 +724,7 @@ export function Composer({
               whileTap={{ scale: 0.92 }}
               onClick={startRecording}
               disabled={disabled || !canUpload}
-              title={!canUpload ? "Voice messages require a connection" : t("recordVoice")}
+              title={!canUpload ? t("voiceNeedsConnection") : t("recordVoice")}
               className="mb-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-white/10 bg-white/[0.06] text-luma-200 transition-all hover:bg-white/[0.1] disabled:opacity-40"
               aria-label={t("recordVoice")}
             >
@@ -739,14 +742,14 @@ export function Composer({
             aria-pressed={Boolean(scheduledAt)}
           >
             <CalendarClock className="h-3.5 w-3.5" />
-            {scheduledAt ? "Cancel scheduling" : "Schedule message"}
+            {scheduledAt ? t("cancelScheduling") : t("scheduleMessage")}
           </button>
           <button type="button" onClick={() => void toggleScheduled()} className="ms-auto text-[11px] text-slate-500 hover:text-slate-200">
-            {scheduledOpen ? "Hide scheduled" : "Scheduled messages"}
+            {scheduledOpen ? t("hideScheduled") : t("scheduledMessages")}
           </button>
           {scheduledAt && (
             <input
-              aria-label="Scheduled send time"
+              aria-label={t("scheduledSendTime")}
               type="datetime-local"
               value={scheduledAt}
               min={localDateTimeInput(new Date(Date.now() + 60_000))}
@@ -758,10 +761,10 @@ export function Composer({
       )}
       {scheduledOpen && !secret && (
         <div className="mt-2 space-y-1 rounded-xl border border-white/10 bg-black/20 p-2">
-          {!scheduledItems.length ? <p className="text-[11px] text-slate-500">No scheduled messages</p> : scheduledItems.map((item) => (
+          {!scheduledItems.length ? <p className="text-[11px] text-slate-500">{t("noScheduledMessages")}</p> : scheduledItems.map((item) => (
             <div key={item.id} className="flex items-center gap-2 text-[11px]">
-              <span className="min-w-0 flex-1 truncate text-slate-300">{item.body || "Attachment"} · {new Date(item.scheduled_at).toLocaleString()}</span>
-              <button className="text-rose-300" onClick={() => void cancelScheduled(item.id)}>Cancel</button>
+              <span className="min-w-0 flex-1 truncate text-slate-300">{item.body || t("addAttachment")} · {new Date(item.scheduled_at).toLocaleString()}</span>
+              <button className="text-rose-300" onClick={() => void cancelScheduled(item.id)}>{t("cancel")}</button>
             </div>
           ))}
         </div>

@@ -208,6 +208,23 @@ has been done.
 `turn-credentials` falls back to STUN only. Calls therefore only work on
 permissive networks — a real limitation for a messenger, not a security bug.
 
+### 3.16 Correction: secret-chat push is not actually suppressed
+
+§3.9 said secret chats never trigger push notifications. The `send-push` code
+does check `chats.is_secret` (`supabase/functions/send-push/index.ts`, the
+`skipped: "secret_chat"` branch) — but the client never sets that column: secret
+mode has lived in `localStorage` per device, and `create_secret_chat()` (the only
+function that writes `is_secret = true`) is not called by the app. So in practice
+an encrypted chat still notifies, with the server-derived body
+`"New encrypted message"` — metadata only, no plaintext.
+
+The UI now states the model honestly: secret mode is **device-side and
+one-sided** until the peer enables it, the banner says so, and the 24-hour
+self-destruct is visible. Making it mutual needs a schema change that was *not*
+applied here because the database suites could not be executed in the change
+that wrote this note (no Docker available); the ready-to-review SQL and the
+resulting UX contract are in `docs/UPGRADE.md` → "Mutual secret mode".
+
 ### Limitations of this audit
 
 * **The edge functions have never been executed.** There is no Deno runtime
@@ -302,6 +319,27 @@ It is not "more secure than Telegram" in any defensible sense — it has fewer
 eyes on it — and it is not a Telegram replacement for groups, bots or scale.
 
 ---
+
+### P2/P3 — fixed in this pass
+
+A UI/accessibility review found issues that security auditing does not catch.
+All of the following were fixed in the same change set as this note:
+
+* zoom was disabled (`user-scalable=no`) and `button:focus { outline: none }` had
+  no replacement — both removed (WCAG 1.4.4, 2.4.7);
+* dialogs had no `role="dialog"`, no focus trap and dropped focus on close; toasts
+  had no live region — both fixed (WCAG 2.4.3, 4.1.2);
+* `text-slate-500/600` sat at 4.18 / 2.62 contrast on the glass panels; the
+  palette was lifted to 6.43 / 5.73 and light mode was implemented (it used to
+  change only the wallpaper);
+* the sign-up form shipped a "fill in a throwaway test account" button;
+* the sidebar claimed to search "chats or messages" but matched titles only;
+* message bodies had no `dir="auto"`, so Persian text rendered with wrong
+  alignment and punctuation in an LTR UI;
+* five `left/right` utilities broke RTL layouts; the link-preview backend was
+  never called and is now wired (text-only, images stay blocked by CSP);
+* client errors were invisible in production (`console` only) — an opt-in
+  `VITE_ERROR_ENDPOINT` reporter now forwards them, deduplicated and rate-limited.
 
 ## 6. Recommendations, in priority order
 

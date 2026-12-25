@@ -42,8 +42,24 @@ if (
   !isNativeShell
 ) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      /* offline caching is a progressive enhancement */
-    });
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((registration) => {
+        // A new bundle is never used implicitly: tell the user, then reload on
+        // their command so they are not left on a stale build for hours.
+        const announce = (worker: ServiceWorker | null) => {
+          if (!worker) return;
+          worker.addEventListener("statechange", () => {
+            if (worker.state === "installed" && navigator.serviceWorker.controller) {
+              window.dispatchEvent(new CustomEvent("luma:update-ready"));
+            }
+          });
+        };
+        announce(registration.installing);
+        registration.addEventListener("updatefound", () => announce(registration.installing));
+      })
+      .catch(() => {
+        /* offline caching is a progressive enhancement */
+      });
   });
 }

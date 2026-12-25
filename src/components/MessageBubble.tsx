@@ -20,7 +20,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { mediaUrl } from "../lib/data";
+import { fetchLinkPreview, mediaUrl } from "../lib/data";
 import {
   decryptSecretEnvelopeByViewer,
   decryptSecretMediaBlob,
@@ -28,7 +28,8 @@ import {
   type SecretMediaPayload,
 } from "../lib/secret";
 import { isAudio, isImage, isVideo, timeOfDay } from "../lib/format";
-import type { MessageWithMeta } from "../lib/types";
+import type { LinkPreview, MessageWithMeta } from "../lib/types";
+import { useI18n } from "../lib/i18n";
 import { Avatar } from "./Avatar";
 import { PollBlock } from "./Poll";
 import { GIF_PREFIX, STICKER_PREFIX } from "./StickerPicker";
@@ -96,6 +97,8 @@ export function MessageBubble({
   meId?: string;
   peerId?: string | null;
 }) {
+  const { lang, t } = useI18n();
+  const [preview, setPreview] = useState<LinkPreview | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmId, setConfirmId] = useState<"me" | "everyone" | null>(null);
@@ -127,6 +130,30 @@ export function MessageBubble({
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, [menuOpen]);
+
+  const previewUrl = (() => {
+    if (deleted || secret || sticker || gif || poll || hasMedia) return null;
+    const body = message.body?.trim() ?? "";
+    if (!body || body.length > 500) return null;
+    const match = body.match(/^https?:\/\/\S+$/);
+    return match ? match[0] : null;
+  })();
+
+  useEffect(() => {
+    let alive = true;
+    if (!previewUrl) {
+      setPreview(null);
+      return;
+    }
+    fetchLinkPreview(previewUrl)
+      .then((p) => {
+        if (alive) setPreview(p);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [previewUrl]);
 
   const copyText = () => {
     if (message.body) navigator.clipboard?.writeText(message.body).catch(() => {});
@@ -220,7 +247,7 @@ export function MessageBubble({
             className="mb-1 flex max-w-full items-center gap-2 rounded-xl border-s-2 border-luma-400/70 bg-white/[0.05] px-2.5 py-1.5 text-start text-[11.5px] text-slate-400 transition-colors hover:bg-white/[0.09]"
           >
             <CornerUpLeft className="h-3 w-3 shrink-0 text-luma-300" />
-            <span className="truncate">
+            <span dir="auto" className="truncate">
               <span className="font-medium text-luma-200/90">
                 {message.replyTo.sender?.display_name ?? "message"}:{" "}
               </span>
@@ -243,11 +270,11 @@ export function MessageBubble({
           >
             {message.pinned_at && !deleted && (
               <div
-                className={`mb-1 flex items-center gap-1 text-[10px] font-medium ${
+                className={`mb-1 flex items-center gap-1 text-[11px] font-medium ${
                   mine ? "text-white/80" : "text-luma-300/90"
                 }`}
               >
-                <Pin className="h-3 w-3 fill-current" /> Pinned
+                <Pin className="h-3 w-3 fill-current" /> {t("pinnedLabel")}
               </div>
             )}
 
@@ -272,26 +299,28 @@ export function MessageBubble({
                     if (e.key === "Escape") onEditCancel();
                   }}
                   rows={Math.min(4, Math.max(1, editDraft.split("\n").length))}
+                  dir="auto"
+                  aria-label={t("edit")}
                   className="w-full resize-none rounded-lg bg-black/25 p-2 text-[14px] text-white outline-none ring-1 ring-white/20"
                 />
                 <button
                   onClick={onEditSave}
                   className="rounded-lg bg-white/15 p-1.5 hover:bg-white/25"
-                  aria-label="Save edit"
+                  aria-label={t("saveEdit")}
                 >
                   <Check className="h-4 w-4" />
                 </button>
                 <button
                   onClick={onEditCancel}
                   className="rounded-lg bg-white/10 p-1.5 hover:bg-white/20"
-                  aria-label="Cancel edit"
+                  aria-label={t("cancelEdit")}
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             ) : deleted ? (
-              <p className={`italic ${mine ? "text-white/70" : "text-slate-500"}`}>
-                This message was deleted
+              <p dir="auto" className={`italic ${mine ? "text-white/70" : "text-slate-500"}`}>
+                {t("deletedMessage")}
               </p>
             ) : (
               message.body &&
@@ -309,13 +338,13 @@ export function MessageBubble({
                   mine={mine}
                 />
               ) : sticker ? (
-                <span className="block py-1 text-center text-6xl" role="img" aria-label="Sticker">
+                <span className="block py-1 text-center text-6xl" role="img" aria-label={t("stickerLabel")}>
                   {sticker}
                 </span>
               ) : gif ? (
                 <img
                   src={`https://media.giphy.com/media/${gif}/giphy.gif`}
-                  alt="GIF from GIPHY"
+                  alt={t("gifFromGiphy")}
                   className="max-h-60 w-full max-w-xs rounded-xl"
                   loading="lazy"
                 />
@@ -326,15 +355,52 @@ export function MessageBubble({
               ))
             )}
 
+            {preview && !deleted && !secret && (
+              <a
+                href={previewUrl ?? preview.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                aria-label={`${t("linkPreview")}: ${preview.title}`}
+                className={`mt-1.5 block max-w-xs rounded-xl border px-2.5 py-2 text-start transition-colors ${
+                  mine
+                    ? "border-white/25 bg-black/20 hover:bg-black/30"
+                    : "border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"
+                }`}
+              >
+                <span className="block text-[11px] uppercase tracking-wide text-slate-400" dir="ltr">
+                  {(() => {
+                    try {
+                      return new URL(preview.url).hostname.replace(/^www\./, "");
+                    } catch {
+                      return preview.url;
+                    }
+                  })()}
+                </span>
+                <span dir="auto" className="mt-0.5 block truncate text-[13px] font-medium">
+                  {preview.title}
+                </span>
+                {preview.description && (
+                  <span
+                    dir="auto"
+                    className={`mt-0.5 block max-h-10 overflow-hidden text-[12px] leading-snug ${
+                      mine ? "text-white/75" : "text-slate-400"
+                    }`}
+                  >
+                    {preview.description}
+                  </span>
+                )}
+              </a>
+            )}
+
             <div
               className={`mt-1 flex items-center justify-end gap-1 text-[10.5px] ${
                 mine ? "text-white/70" : "text-slate-500"
               }`}
             >
-              {secret && <Lock className="h-3 w-3" aria-label="Encrypted message" />}
-              {message.pending && <span>Sending…</span>}
-              {message.failed && <span>Not sent</span>}
-              {message.edited_at && !deleted && <span className="italic">edited</span>}
+              {secret && <Lock className="h-3 w-3" aria-label={t("encryptedMessage")} />}
+              {message.pending && <span>{t("sending")}</span>}
+              {message.failed && <span>{t("notSent")}</span>}
+              {message.edited_at && !deleted && <span className="italic">{t("editedLabel")}</span>}
               <span>{timeOfDay(message.created_at)}</span>
               {mine &&
                 (message.pending ? (
@@ -354,10 +420,10 @@ export function MessageBubble({
           {message.failed ? (
             <div className="flex flex-col gap-1 text-[11px]">
               <button className="text-luma-200 underline" onClick={onRetry}>
-                Retry
+                {t("retry")}
               </button>
               <button className="text-slate-400 underline" onClick={onDiscard}>
-                Discard
+                {t("discard")}
               </button>
             </div>
           ) : (
@@ -366,7 +432,7 @@ export function MessageBubble({
                 <button
                   onClick={() => setMenuOpen((v) => !v)}
                   className="grid h-8 w-8 place-items-center rounded-full text-slate-400 opacity-60 transition-all hover:bg-white/10 hover:text-white hover:opacity-100 focus:opacity-100 group-hover/msg:opacity-100"
-                  aria-label="Message actions"
+                  aria-label={t("messageActions")}
                 >
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
@@ -385,7 +451,7 @@ export function MessageBubble({
                         <>
                           <MenuItem
                             icon={<CornerUpLeft className="h-4 w-4" />}
-                            label="Reply"
+                            label={t("reply")}
                             onClick={() => {
                               setMenuOpen(false);
                               onReply();
@@ -394,7 +460,7 @@ export function MessageBubble({
                           {message.body && !secret && !sticker && !gif && !poll && (
                             <MenuItem
                               icon={<Copy className="h-4 w-4" />}
-                              label="Copy text"
+                              label={t("copyText")}
                               onClick={copyText}
                             />
                           )}
@@ -802,7 +868,7 @@ function RichText({
   if (last < body.length) segments.push({ code: false, text: body.slice(last) });
 
   return (
-    <div className="message-text whitespace-pre-wrap break-words">
+    <div dir="auto" className="message-text whitespace-pre-wrap break-words">
       {segments.map((seg, i) =>
         seg.code ? (
           <pre
@@ -1021,12 +1087,22 @@ function MediaContent({
   duration?: number | null;
   waveform?: number[] | null;
 }) {
+  const { t } = useI18n();
   const [lightbox, setLightbox] = useState(false);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightbox(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightbox]);
 
   if (isImage(type, name)) {
     return (
       <>
-        <button onClick={() => setLightbox(true)} className="block" aria-label="Open image">
+        <button onClick={() => setLightbox(true)} className="block" aria-label={t("openImage")}>
           <img
             src={url}
             alt={name ?? "image"}
@@ -1041,12 +1117,12 @@ function MediaContent({
               onClick={() => setLightbox(false)}
               role="dialog"
               aria-modal="true"
-              aria-label="Image viewer"
+              aria-label={t("imageViewer")}
             >
               <button
                 onClick={() => setLightbox(false)}
                 className="absolute end-5 top-5 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/10 text-white"
-                aria-label="Close image"
+                aria-label={t("closeImage")}
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1212,14 +1288,14 @@ function WaveformAudioPlayer({
             );
           })}
         </div>
-        <div className="mt-1 flex items-center justify-between text-[10px] text-slate-300/80">
+        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-300/80">
           <span className="truncate">{name ?? "Voice message"}</span>
           <div className="ms-2 flex shrink-0 items-center gap-1.5">
             {total > 0 && <span className="tabular-nums">{formatDuration(total)}</span>}
             <button
               type="button"
               onClick={cycleRate}
-              className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold hover:bg-white/25"
+              className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold hover:bg-white/25"
             >
               {rate}x
             </button>

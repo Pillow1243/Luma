@@ -58,6 +58,7 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
     useTheme();
   const { connection, outbox } = useOffline();
   const { lang, setLang, t } = useI18n();
+  const tr = (en: string, fa: string) => (lang === "fa" ? fa : en);
   const toast = useToast();
 
   const [name, setName] = useState(profile?.display_name ?? "");
@@ -864,19 +865,19 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
 
         <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-semibold text-slate-200">Active sessions</span>
-            <button className="text-[11px] text-luma-200" onClick={() => void loadSessions()} disabled={sessionsBusy}>{sessionsBusy ? "Loading…" : "Refresh"}</button>
+            <span className="text-[13px] font-semibold text-slate-200">{t("sessions")}</span>
+            <button className="text-[11px] text-luma-200" onClick={() => void loadSessions()} disabled={sessionsBusy}>{sessionsBusy ? "…" : t("refresh")}</button>
           </div>
           {sessions.map((session) => (
             <div key={session.id} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12px] text-slate-200">{session.device_name}</div>
-                <div className="text-[10px] text-slate-500">Last active {new Date(session.last_seen_at).toLocaleString()}</div>
+                <div className="text-[11px] text-slate-500">Last active {new Date(session.last_seen_at).toLocaleString()}</div>
               </div>
-              {session.revoked_at ? <span className="chip">Revoked</span> : <button className="text-[11px] text-rose-300" onClick={() => void revokeSession(session.id)}>Revoke</button>}
+              {session.revoked_at ? <span className="chip">{tr("Revoked", "لغو‌شده")}</span> : <button className="text-[11px] text-rose-300" onClick={() => void revokeSession(session.id)}>{t("revoke")}</button>}
             </div>
           ))}
-          {!sessions.length && !sessionsBusy && <p className="text-[11px] text-slate-500">No session records are available.</p>}
+          {!sessions.length && !sessionsBusy && <p className="text-[11px] text-slate-500">{tr("No session records are available.", "سابقه‌ای برای نشست‌ها موجود نیست.")}</p>}
         </div>
 
         <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
@@ -890,7 +891,7 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
             <input className="field" placeholder="Username" value={botUsername} onChange={(e) => setBotUsername(e.target.value)} />
           </div>
           <button className="btn-primary h-9 w-full text-[12px]" disabled={!botName.trim() || !botUsername.trim()} onClick={() => void createBot()}>Create bot</button>
-          {newBotToken && <div className="break-all rounded-xl bg-amber-500/10 p-2 text-[10px] text-amber-100"><b>Copy now — shown only once:</b> {newBotToken}<button className="ms-2 underline" onClick={() => { void navigator.clipboard.writeText(newBotToken); toast.push("Token copied", "success"); }}>Copy</button></div>}
+          {newBotToken && <div className="break-all rounded-xl bg-amber-500/10 p-2 text-[11px] text-amber-100"><b>Copy now — shown only once:</b> {newBotToken}<button className="ms-2 underline" onClick={() => { void navigator.clipboard.writeText(newBotToken); toast.push("Token copied", "success"); }}>Copy</button></div>}
         </div>
 
         <button

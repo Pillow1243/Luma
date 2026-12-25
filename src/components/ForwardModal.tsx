@@ -60,16 +60,16 @@ export function ForwardModal({
   return (
     <Modal open={open} onClose={onClose} title="Forward to…" subtitle="Choose a destination chat.">
       <div className="relative mb-3">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+        <Search className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
         <input
           autoFocus
           value={term}
           onChange={(e) => setTerm(e.target.value)}
           placeholder="Search chats…"
-          className="field py-2.5 pl-10 text-[13.5px]"
+          className="field py-2.5 ps-10 text-[13.5px]"
         />
       </div>
-      <div className="max-h-[52vh] space-y-1 overflow-y-auto pr-1 no-scrollbar">
+      <div className="max-h-[52vh] space-y-1 overflow-y-auto pe-1 no-scrollbar">
         {loading && (
           <div className="flex justify-center py-8 text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />

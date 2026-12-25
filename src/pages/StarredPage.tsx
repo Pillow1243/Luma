@@ -43,7 +43,7 @@ export default function StarredPage() {
         </h1>
       </header>
 
-      <main className="z-10 flex-1 overflow-y-auto px-4 py-4">
+      <main id="luma-main" tabIndex={-1} className="z-10 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto max-w-2xl space-y-2">
           {loading ? (
             <div className="flex justify-center py-16 text-slate-500">
