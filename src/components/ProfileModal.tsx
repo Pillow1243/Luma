@@ -41,6 +41,8 @@ import {
   validateAvatarUpload,
 } from "../lib/data";
 import { clearSecretStateForUser } from "../lib/secret";
+import TwoFactorSection from "./TwoFactorSection";
+import { absoluteDateTime } from "../lib/format";
 import { supabase } from "../lib/supabase";
 import type { Profile } from "../lib/types";
 
@@ -135,9 +137,8 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
     if (!open || !profile) return;
     setSessionsBusy(true);
     try {
-      const ua = navigator.userAgent.slice(0, 240);
-      const device = /Android/i.test(ua) ? "Android device" : /iPhone|iPad/i.test(ua) ? "iOS device" : /Windows/i.test(ua) ? "Windows browser" : /Mac/i.test(ua) ? "Mac browser" : "Web browser";
-      await supabase.rpc("register_session", { p_device_name: device, p_user_agent: ua });
+      // Device registration happens once per browser session in AuthContext, so
+      // opening this panel no longer creates a session row per view.
       const { data, error } = await supabase.rpc("list_my_sessions");
       if (error) throw error;
       setSessions((data ?? []) as typeof sessions);
@@ -863,6 +864,8 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
           <span className="flex-1 text-[14px] text-slate-200">{t("signOutAllDevices")}</span>
         </button>
 
+        <TwoFactorSection />
+
         <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-semibold text-slate-200">{t("sessions")}</span>
@@ -872,7 +875,9 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
             <div key={session.id} className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12px] text-slate-200">{session.device_name}</div>
-                <div className="text-[11px] text-slate-500">Last active {new Date(session.last_seen_at).toLocaleString()}</div>
+                <div className="text-[11px] text-slate-500">
+                  {tr("Last active", "آخرین فعالیت")} {absoluteDateTime(session.last_seen_at, lang)}
+                </div>
               </div>
               {session.revoked_at ? <span className="chip">{tr("Revoked", "لغو‌شده")}</span> : <button className="text-[11px] text-rose-300" onClick={() => void revokeSession(session.id)}>{t("revoke")}</button>}
             </div>

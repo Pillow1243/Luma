@@ -98,7 +98,10 @@ export default function AuthPage() {
       </button>
 
       {/* ---------------------------- brand column --------------------------- */}
-      <aside className="relative hidden flex-1 flex-col justify-between overflow-hidden p-12 lg:flex">
+      {/* Literal ink panel: it stays dark in both themes, so the text on it uses
+          translucent white. The feature cards inside are `glass`, which *does*
+          follow the theme, so they keep the theme-relative slate tokens. */}
+      <aside className="relative hidden flex-1 flex-col justify-between overflow-hidden bg-[#0b0716] p-12 lg:flex">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
@@ -135,7 +138,7 @@ export default function AuthPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.16 }}
-            className="mt-5 text-[15px] leading-relaxed text-slate-400"
+            className="mt-5 text-[15px] leading-relaxed text-white/70"
           >
             Luma is a premium realtime messenger — instant delivery, read receipts,
             ratcheted secret chats, voice waveforms, and calling wrapped in a dark
@@ -161,7 +164,7 @@ export default function AuthPage() {
           </div>
         </div>
 
-        <div className="text-[12px] text-slate-600">
+        <div className="text-[12px] text-white/55">
           © {new Date().getFullYear()} Luma · Built for the web and Android
         </div>
       </aside>
@@ -397,10 +400,10 @@ export default function AuthPage() {
 
             <div className="mt-6 flex items-center gap-3">
               <div className="h-px flex-1 bg-white/10" />
-              <span className="text-[11px] uppercase tracking-widest text-slate-600">secure</span>
+              <span className="text-[11px] uppercase tracking-widest text-white/55">secure</span>
               <div className="h-px flex-1 bg-white/10" />
             </div>
-            <p className="mt-3 text-center text-[11.5px] leading-relaxed text-slate-600">
+            <p className="mt-3 text-center text-[11.5px] leading-relaxed text-white/60">
               Protected by Supabase Auth · Luma never stores your password in plain text.
             </p>
             <p className="mt-2 text-center text-[11.5px] text-slate-500">

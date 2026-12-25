@@ -10,6 +10,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -173,6 +174,10 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setUserAgentString(s.getUserAgentString() + " LumaAndroid/1.0");
+        // Secret chats ask the shell to set FLAG_SECURE while they are on screen,
+        // which blanks the app-switcher thumbnail, blocks screenshots and stops
+        // screen recorders. The bridge refuses calls from any other origin.
+        webView.addJavascriptInterface(new SecureBridge(), "LumaNative");
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -356,5 +361,34 @@ public class MainActivity extends Activity {
             webView = null;
         }
         super.onDestroy();
+    }
+
+    /**
+     * Minimal, one-method JS bridge: `window.LumaNative.setSecure(true|false)`.
+     * Only trusted origins are honoured, so a hostile page cannot keep the flag
+     * on (or switch it off) after the WebView navigates elsewhere.
+     */
+    private final class SecureBridge {
+        @JavascriptInterface
+        public void setSecure(final boolean on) {
+            runOnUiThread(() -> {
+                if (!isTrustedUrl(webView.getUrl())) return;
+                if (on) {
+                    getWindow().setFlags(
+                        WindowManager.LayoutParams.FLAG_SECURE,
+                        WindowManager.LayoutParams.FLAG_SECURE
+                    );
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                }
+            });
+        }
+    }
+
+    private boolean isTrustedUrl(String url) {
+        if (url == null) return false;
+        return url.startsWith(APP_URL)
+            || url.startsWith(BUNDLED_URL)
+            || url.startsWith("https://luma-messenger-chi.vercel.app");
     }
 }

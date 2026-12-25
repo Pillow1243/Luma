@@ -424,9 +424,87 @@ const UI = {
   },
 } as const;
 
+/**
+ * Strings for the "next update" wave: mutual secret mode, the command palette,
+ * two-factor enrolment and the QR safety-number flow. Same pattern as EXTRA —
+ * a separate map keeps the older dictionaries diff-friendly.
+ */
+const V3 = {
+  en: {
+    secretBothToast: "Secret mode is on for both of you — compare the safety number.",
+    secretPeerNeedsOptIn: "Your contact has not turned secret mode on yet.",
+    copySafetyCode: "Copy safety number",
+    copied: "Copied",
+    commandPalette: "Command palette",
+    palettePlaceholder: "Jump to a chat or run a command…",
+    paletteChats: "Chats",
+    paletteActions: "Actions",
+    paletteNoResults: "Nothing matches that.",
+    paletteHint: "↑↓ to move · Enter to open · Esc to close",
+    paletteOpen: "Open command palette",
+    actionNewChat: "New chat",
+    actionNewGroup: "New group",
+    actionStarred: "Starred messages",
+    actionProfile: "Your profile",
+    actionTheme: "Switch light / dark",
+    actionLanguage: "Switch language",
+    twoFactor: "Two-factor authentication",
+    twoFactorDesc:
+      "Protect sign-in with a code from an authenticator app. Your password alone will no longer be enough.",
+    twoFactorEnable: "Set up authenticator",
+    twoFactorScanHint: "Scan this code with Google Authenticator, Aegis or 1Password, then enter the six-digit code.",
+    twoFactorSecret: "Or type this key manually",
+    twoFactorCode: "Six-digit code",
+    twoFactorVerify: "Confirm and enable",
+    twoFactorEnabled: "Two-factor authentication is on",
+    twoFactorDisable: "Turn off two-factor",
+    twoFactorRequired: "Two-factor code required",
+    twoFactorRequiredHint: "Enter the six-digit code from your authenticator app to finish signing in.",
+    twoFactorInvalid: "That code did not work. Try the next one.",
+    twoFactorUnavailable: "This browser could not start two-factor enrolment.",
+    twoFactorOnBadge: "2FA on",
+    addAnotherDevice: "Add another device",
+  },
+  fa: {
+    secretBothToast: "حالت مخفی برای هر دو طرف فعال است — کد امنیتی را مقایسه کنید.",
+    secretPeerNeedsOptIn: "مخاطب شما هنوز حالت مخفی را روشن نکرده است.",
+    copySafetyCode: "کپی کد امنیتی",
+    copied: "کپی شد",
+    commandPalette: "پالت فرمان",
+    palettePlaceholder: "به یک گفتگو بروید یا یک فرمان اجرا کنید…",
+    paletteChats: "گفتگوها",
+    paletteActions: "فرمان‌ها",
+    paletteNoResults: "چیزی پیدا نشد.",
+    paletteHint: "↑↓ جابه‌جایی · Enter باز کردن · Esc بستن",
+    paletteOpen: "باز کردن پالت فرمان",
+    actionNewChat: "گفتگوی جدید",
+    actionNewGroup: "گروه جدید",
+    actionStarred: "پیام‌های ستاره‌دار",
+    actionProfile: "پروفایل شما",
+    actionTheme: "تغییر روشن / تاریک",
+    actionLanguage: "تغییر زبان",
+    twoFactor: "ورود دومرحله‌ای",
+    twoFactorDesc:
+      "ورود را با کد برنامهٔ تأییدکننده امن کنید؛ دیگر رمز عبور به‌تنهایی کافی نخواهد بود.",
+    twoFactorEnable: "راه‌اندازی برنامهٔ تأییدکننده",
+    twoFactorScanHint: "این کد را با Google Authenticator، Aegis یا 1Password اسکن کنید و سپس کد شش‌رقمی را وارد کنید.",
+    twoFactorSecret: "یا این کلید را دستی وارد کنید",
+    twoFactorCode: "کد شش‌رقمی",
+    twoFactorVerify: "تأیید و فعال‌سازی",
+    twoFactorEnabled: "ورود دومرحله‌ای فعال است",
+    twoFactorDisable: "خاموش کردن ورود دومرحله‌ای",
+    twoFactorRequired: "کد ورود دومرحله‌ای لازم است",
+    twoFactorRequiredHint: "برای پایان ورود، کد شش‌رقمی برنامهٔ تأییدکننده را وارد کنید.",
+    twoFactorInvalid: "این کد پذیرفته نشد. کد بعدی را امتحان کنید.",
+    twoFactorUnavailable: "این مرورگر نتوانست راه‌اندازی ورود دومرحله‌ای را شروع کند.",
+    twoFactorOnBadge: "۲FA فعال",
+    addAnotherDevice: "افزودن دستگاه دیگر",
+  },
+} as const;
+
 const MESSAGES = {
-  en: { ...BASE.en, ...EXTRA.en, ...UI.en },
-  fa: { ...BASE.fa, ...EXTRA.fa, ...UI.fa },
+  en: { ...BASE.en, ...EXTRA.en, ...UI.en, ...V3.en },
+  fa: { ...BASE.fa, ...EXTRA.fa, ...UI.fa, ...V3.fa },
 } as const;
 
 export type I18nKey = keyof typeof MESSAGES.en;

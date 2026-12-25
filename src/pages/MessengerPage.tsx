@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useNavigate, useParams } from "react-router-dom";
-import { Archive, Bookmark, Loader2, MessageSquarePlus, Plus, Search, Star } from "lucide-react";
+import {
+  Archive,
+  Bookmark,
+  Languages,
+  Loader2,
+  MessageSquarePlus,
+  Moon,
+  Plus,
+  Search,
+  Star,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { Aurora } from "../components/Aurora";
 import { Avatar } from "../components/Avatar";
 import { ChatInfoModal } from "../components/ChatInfoModal";
@@ -14,10 +26,12 @@ import { LumaMark, LumaWordmark } from "../components/LumaMark";
 import { NotificationsBell } from "../components/NotificationsBell";
 import { NewChatModal } from "../components/NewChatModal";
 import { ProfileModal } from "../components/ProfileModal";
+import CommandPalette, { type PaletteAction } from "../components/CommandPalette";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../lib/i18n";
-import { previewOf, shortStamp } from "../lib/format";
+import { useTheme } from "../context/ThemeContext";
+import { normalizeSearch, previewOf, shortStamp } from "../lib/format";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { supabase } from "../lib/supabase";
 import { archiveChat, chatTitle, createSavedChat, loadChats, searchMessages } from "../lib/data";
@@ -29,7 +43,8 @@ export default function MessengerPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { connection } = useOffline();
-  const { t, lang } = useI18n();
+  const { t, lang, setLang } = useI18n();
+  const { toggle: toggleTheme } = useTheme();
 
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,6 +56,7 @@ export default function MessengerPage() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [mobileView, setMobileView] = useState<"list" | "chat">(chatId ? "chat" : "list");
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const meId = user?.id ?? "";
   const active = useMemo(
@@ -227,10 +243,10 @@ export default function MessengerPage() {
   }, [chats, meId]);
 
   const filteredChats = useMemo(() => {
-    const q = filter.trim().toLowerCase();
+    const q = normalizeSearch(filter);
     const base = tabChats;
     if (!q) return base;
-    return base.filter((c) => chatTitle(c, meId).toLowerCase().includes(q));
+    return base.filter((c) => normalizeSearch(chatTitle(c, meId)).includes(q));
   }, [tabChats, filter, meId]);
 
   const tabUnread = useMemo(
@@ -295,6 +311,36 @@ export default function MessengerPage() {
     navigate(`/chat/${id}`);
     setMobileView("chat");
   }
+
+  // Ctrl/Cmd+K opens the palette from anywhere in the messenger; the listener
+  // ignores keystrokes that belong to an input so typing is never hijacked.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const paletteActions = useMemo<PaletteAction[]>(
+    () => [
+      {
+        id: "new-chat",
+        label: t("actionNewChat"),
+        icon: MessageSquarePlus,
+        run: () => setNewChatOpen(true),
+      },
+      { id: "new-group", label: t("actionNewGroup"), icon: Users, run: () => setNewChatOpen(true) },
+      { id: "starred", label: t("actionStarred"), icon: Star, run: () => navigate("/starred") },
+      { id: "profile", label: t("actionProfile"), icon: UserRound, run: () => setProfileOpen(true) },
+      { id: "theme", label: t("actionTheme"), icon: Moon, run: toggleTheme },
+      { id: "lang", label: t("actionLanguage"), icon: Languages, run: () => setLang(lang === "fa" ? "en" : "fa") },
+    ],
+    [t, navigate, toggleTheme, lang, setLang]
+  );
 
   return (
     <div className="relative flex h-full w-full overflow-hidden">
@@ -578,6 +624,15 @@ export default function MessengerPage() {
         }}
       />
       <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        chats={chats}
+        meId={meId}
+        actions={paletteActions}
+        onSelectChat={openChat}
+      />
       <ChatInfoModal
         open={infoOpen}
         onClose={() => setInfoOpen(false)}

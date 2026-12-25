@@ -53,6 +53,7 @@ import {
   starMessage,
   toggleReaction,
   triggerPushNotification,
+  setSecretMode as persistSecretMode,
   unstarMessage,
   uploadChatMedia,
   validateUpload,
@@ -65,6 +66,7 @@ import { useTheme } from "../context/ThemeContext";
 import { useOffline } from "../context/OfflineContext";
 import { useAuth } from "../context/AuthContext";
 import { useCalls } from "../context/CallContext";
+import QrCode from "./QrCode";
 import { useI18n } from "../lib/i18n";
 import { cacheMessages, cachedMessages } from "../lib/offline";
 import { listCalls } from "../lib/calls";
@@ -100,13 +102,18 @@ export function ChatWindow({
   const [searchParams, setSearchParams] = useSearchParams();
   const { wallpaper } = useTheme();
 
+  // The server (`chat_participants.secret_enabled`) is the source of truth; the
+  // localStorage mirror only keeps the last known state readable while offline.
   const [secretMode, setSecretMode] = useState(() => {
+    if (summary.secretMine) return true;
     try {
       return localStorage.getItem(`luma-secret:${meId}:${chatId}`) === "on";
     } catch {
       return false;
     }
   });
+  const [secretPeerOn, setSecretPeerOn] = useState(summary.secretPeer);
+  const [secretBusy, setSecretBusy] = useState(false);
   const [secretInfo, setSecretInfo] = useState<{
     code: string;
     emojis: string[];
@@ -216,11 +223,8 @@ export function ChatWindow({
     setReplyTo(null);
     setHasMore(true);
     setPinned([]);
-    try {
-      setSecretMode(localStorage.getItem(`luma-secret:${meId}:${chatId}`) === "on");
-    } catch {
-      setSecretMode(false);
-    }
+    setSecretMode(summary.secretMine);
+    setSecretPeerOn(summary.secretPeer);
     setEditingId(null);
     setUnreadCutoff(null);
     setScrolledUp(false);
@@ -270,6 +274,26 @@ export function ChatWindow({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId, meId]);
+
+  // Hide secret chats from the Android app switcher / screen recordings while
+  // they are on screen. `window.LumaNative` only exists inside the APK shell.
+  useEffect(() => {
+    const bridge = (
+      window as unknown as { LumaNative?: { setSecure?: (on: boolean) => void } }
+    ).LumaNative;
+    try {
+      bridge?.setSecure?.(secretMode);
+    } catch {
+      /* older shells do not expose the bridge */
+    }
+    return () => {
+      try {
+        bridge?.setSecure?.(false);
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [secretMode]);
 
   useEffect(() => {
     const timer = window.setInterval(
@@ -700,24 +724,36 @@ export function ChatWindow({
   }
 
   async function toggleSecret() {
-    if (!peer || kind !== "direct") return;
-    if (secretMode) {
-      localStorage.removeItem(`luma-secret:${meId}:${chatId}`);
-      setSecretMode(false);
-      return;
-    }
+    if (!peer || kind !== "direct" || secretBusy) return;
+    const next = !secretMode;
+    setSecretBusy(true);
     try {
+      // Persist the opt-in so the other side can see it. A device-local flag
+      // alone let one side believe the chat was encrypted while the other side
+      // kept sending plaintext.
+      const state = await persistSecretMode(chatId, next);
+      setSecretMode(state.mine);
+      setSecretPeerOn(state.peer);
+      try {
+        if (state.mine) localStorage.setItem(`luma-secret:${meId}:${chatId}`, "on");
+        else localStorage.removeItem(`luma-secret:${meId}:${chatId}`);
+      } catch {
+        /* storage disabled: the server flag still applies */
+      }
+      if (!state.mine) return;
       const info = await getSecretChatInfo(meId, peer.id, chatId);
-      localStorage.setItem(`luma-secret:${meId}:${chatId}`, "on");
-      setSecretMode(true);
       if (info.keyChanged) {
         setSecretInfo(info);
         toast.push(t("keyChangedWarning"), "error");
+      } else if (state.peer) {
+        toast.push(t("secretBothToast"), "success");
       } else {
         toast.push(t("secretEnabledToast"), "success");
       }
     } catch (error) {
       toast.push((error as Error).message || "Could not enable secret mode", "error");
+    } finally {
+      setSecretBusy(false);
     }
   }
 
@@ -1155,6 +1191,8 @@ export function ChatWindow({
           <button
             onClick={() => void toggleSecret()}
             className={`btn-icon h-10 w-10 ${secretMode ? "text-emerald-300" : ""}`}
+            disabled={secretBusy}
+            aria-pressed={secretMode}
             aria-label={secretMode ? t("turnSecretOff") : t("turnSecretOn")}
             title={secretMode ? t("secretModeOn") : t("turnSecretOn")}
           >
@@ -1251,10 +1289,15 @@ export function ChatWindow({
               {t("safetyCode")}
             </button>
           </div>
-          {/* The peer may not have enabled secret mode: say so instead of implying
-              that both sides are encrypted. */}
-          <p className="max-w-md text-[10.5px] leading-snug text-emerald-200/80" dir="auto">
-            {t("secretDeviceBanner")}
+          {/* One-sided encryption would be a lie, so say exactly which side is
+              still missing it. */}
+          <p
+            className={`max-w-md text-[10.5px] leading-snug ${
+              secretPeerOn ? "text-emerald-200/80" : "text-amber-200/90"
+            }`}
+            dir="auto"
+          >
+            {secretPeerOn ? t("secretPeerReady") : t("secretDeviceBanner")}
           </p>
         </div>
       )}
@@ -1605,6 +1648,29 @@ export function ChatWindow({
               </div>
               <div className="font-mono text-base font-semibold tracking-wider text-emerald-100">
                 {secretInfo.code}
+              </div>
+              {/* Scanning the safety number is faster and less error-prone than
+                  reading sixty digits aloud, especially over a phone call. */}
+              <div className="mt-4 flex flex-col items-center gap-2">
+                <div className="rounded-xl bg-white p-2 text-slate-900">
+                  <QrCode
+                    value={`luma://verify/${chatId}/${secretInfo.code.replace(/\s+/g, "")}`}
+                    size={168}
+                    label={`${t("safetyCode")} QR`}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard
+                      ?.writeText(secretInfo.code.replace(/\s+/g, ""))
+                      .then(() => toast.push(t("copied"), "success"))
+                      .catch(() => toast.push("Could not copy", "error"));
+                  }}
+                  className="text-[11.5px] font-semibold text-emerald-200 underline underline-offset-2"
+                >
+                  {t("copySafetyCode")}
+                </button>
               </div>
             </div>
             {peer && secretInfo.peerPublicKey && (

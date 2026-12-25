@@ -11,6 +11,7 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { fetchProfile, updateProfile } from "../lib/data";
 import type { Profile } from "../lib/types";
 import { cacheProfile, cachedProfile, clearOfflineUser } from "../lib/offline";
+import { registerDeviceSession } from "../lib/device";
 
 type AuthCtx = {
   session: Session | null;
@@ -175,6 +176,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const clearPasswordRecovery = useCallback(() => {
     setIsPasswordRecovery(false);
   }, []);
+
+  // Record this device once per browser session so a stolen account shows up
+  // in "active sessions" and produces a new-device alert for the owner.
+  const sessionUserId = session?.user?.id;
+  useEffect(() => {
+    if (!sessionUserId) return;
+    void registerDeviceSession(sessionUserId);
+  }, [sessionUserId]);
 
   const refreshProfile = useCallback(async () => {
     await loadProfile(session?.user ?? null);
