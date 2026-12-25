@@ -98,6 +98,9 @@ export default function AuthPage() {
       </button>
 
       {/* ---------------------------- brand column --------------------------- */}
+      {/* Literal ink panel: it stays dark in both themes, so the text on it uses
+          translucent white. The feature cards inside are `glass`, which *does*
+          follow the theme, so they keep the theme-relative slate tokens. */}
       <aside className="relative hidden flex-1 flex-col justify-between overflow-hidden bg-[#0b0716] p-12 lg:flex">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
@@ -154,7 +157,7 @@ export default function AuthPage() {
                 <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-luma-300" />
                 <div>
                   <div className="text-sm font-medium text-white">{f.title}</div>
-                  <div className="text-[13px] text-white/65">{f.body}</div>
+                  <div className="text-[13px] text-slate-400">{f.body}</div>
                 </div>
               </motion.div>
             ))}
