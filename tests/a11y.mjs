@@ -34,19 +34,39 @@ if (!fs.existsSync(path.resolve("dist/index.html"))) {
   process.exit(1);
 }
 
+// `detached` gives the preview server its own process group: killing only the
+// `npx` wrapper leaves `vite` holding the stdio pipes, which kept Node alive and
+// turned a green run into a step timeout.
 const preview = spawn(
   "npx",
   ["vite", "preview", "--port", String(PORT), "--strictPort", "--host", "127.0.0.1"],
-  { stdio: ["ignore", "pipe", "pipe"] }
+  { stdio: ["ignore", "pipe", "pipe"], detached: true }
 );
 let previewLog = "";
 preview.stdout.on("data", (d) => (previewLog += d.toString()));
 preview.stderr.on("data", (d) => (previewLog += d.toString()));
 
 const stop = () => {
-  if (!preview.killed) preview.kill("SIGTERM");
+  if (!preview.pid) return;
+  try {
+    process.kill(-preview.pid, "SIGTERM");
+  } catch {
+    try {
+      preview.kill("SIGTERM");
+    } catch {
+      /* already gone */
+    }
+  }
 };
 process.on("exit", stop);
+
+// Hard ceiling so a stuck browser can never burn an 8-minute CI step again.
+const watchdog = setTimeout(() => {
+  console.log("::error title=A11y suite::exceeded 240s — aborting");
+  stop();
+  process.exit(1);
+}, 240_000);
+watchdog.unref?.();
 
 async function waitForServer(timeoutMs = 30_000) {
   const started = Date.now();
@@ -181,6 +201,10 @@ async function main() {
     process.exit(1);
   }
   console.log("\nAccessibility suite OK.");
+  clearTimeout(watchdog);
+  // The detached preview server is gone; exit explicitly so a lingering handle
+  // cannot hold the job open.
+  process.exit(0);
 }
 
 main().catch((error) => {
