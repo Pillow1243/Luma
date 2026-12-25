@@ -17,10 +17,11 @@ import { ProfileModal } from "../components/ProfileModal";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../lib/i18n";
-import { previewOf } from "../lib/format";
+import { previewOf, shortStamp } from "../lib/format";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 import { supabase } from "../lib/supabase";
-import { archiveChat, chatTitle, createSavedChat, loadChats } from "../lib/data";
-import type { ChatSummary, Message } from "../lib/types";
+import { archiveChat, chatTitle, createSavedChat, loadChats, searchMessages } from "../lib/data";
+import type { ChatSummary, Message, MessageWithMeta } from "../lib/types";
 
 export default function MessengerPage() {
   const { user, profile } = useAuth();
@@ -28,11 +29,13 @@ export default function MessengerPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { connection } = useOffline();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("");
+  const [hits, setHits] = useState<MessageWithMeta[] | null>(null);
+  const [hitsLoading, setHitsLoading] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [tab, setTab] = useState<"all" | "direct" | "groups" | "channels" | "archived">("all");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -85,7 +88,7 @@ export default function MessengerPage() {
     refreshTimer.current = window.setTimeout(() => {
       refreshTimer.current = null;
       void refresh(true);
-    }, 300);
+    }, 600);
   }, [refresh]);
 
   useEffect(() => {
@@ -99,6 +102,14 @@ export default function MessengerPage() {
     if (connection === "online") void refresh(true);
   }, [connection, refresh]);
 
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) void refresh(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
+
   const chatsRef = useRef<ChatSummary[]>(chats);
   useEffect(() => {
     chatsRef.current = chats;
@@ -110,6 +121,9 @@ export default function MessengerPage() {
     const channel = supabase
       .channel(`luma:sidebar:${meId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, (payload) => {
+        const belongsToSidebar =
+          payload.eventType !== "INSERT" ||
+          chatsRef.current.some((c) => c.chat.id === (payload.new as Message | null)?.chat_id);
         if (payload.eventType === "INSERT") {
           const msg = payload.new as Message;
           if (
@@ -137,7 +151,9 @@ export default function MessengerPage() {
             }
           }
         }
-        scheduleRefresh();
+        // A background tab should not keep re-running the sidebar query; a
+        // single refresh on focus catches up.
+        if (belongsToSidebar && !document.hidden) scheduleRefresh();
       })
       .on(
         "postgres_changes",
@@ -180,6 +196,35 @@ export default function MessengerPage() {
         return chats.filter((c) => !isArchived(c));
     }
   }, [chats, tab]);
+
+  // The sidebar search box says "chats or messages", so it now actually
+  // searches message bodies too (the data layer already supported a global
+  // `searchMessages` call; only the UI was missing).
+  useEffect(() => {
+    const term = filter.trim();
+    if (term.length < 2 || !navigator.onLine) {
+      setHits(null);
+      setHitsLoading(false);
+      return;
+    }
+    setHitsLoading(true);
+    const handle = window.setTimeout(() => {
+      searchMessages({ term })
+        .then((rows) => setHits(rows.slice(0, 8)))
+        .catch(() => setHits([]))
+        .finally(() => setHitsLoading(false));
+    }, 300);
+    return () => {
+      window.clearTimeout(handle);
+      setHitsLoading(false);
+    };
+  }, [filter]);
+
+  const chatTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of chats) map.set(c.chat.id, chatTitle(c, meId));
+    return map;
+  }, [chats, meId]);
 
   const filteredChats = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -273,8 +318,8 @@ export default function MessengerPage() {
                 <div className="text-[16px] font-semibold leading-none tracking-tight text-white">
                   {t("appName")}
                 </div>
-                <div className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-luma-300/60">
-                  {totalUnread > 0 ? `${totalUnread} unread` : "all caught up"}
+                <div className="mt-1 text-[11px] font-medium uppercase tracking-[0.18em] text-luma-300/60">
+                  {totalUnread > 0 ? `${totalUnread} ${t("newMessages")}` : t("connectedNow")}
                 </div>
               </div>
             </button>
@@ -320,15 +365,21 @@ export default function MessengerPage() {
             <input
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              placeholder={t("searchChats")}
+              placeholder={t("searchEverywhere")}
+              aria-label={t("searchEverywhere")}
+              type="search"
+              dir="auto"
               className="field py-2.5 ps-10 text-[13.5px]"
             />
+            {hitsLoading && (
+              <Loader2 className="absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-500" />
+            )}
           </div>
 
           <div
             className="mt-2 flex items-center gap-1 overflow-x-auto no-scrollbar"
             role="tablist"
-            aria-label="Chat folders"
+            aria-label={t("chatFolders")}
           >
             {(
               [
@@ -346,6 +397,8 @@ export default function MessengerPage() {
                   key={item.id}
                   role="tab"
                   aria-selected={activeTab}
+                  aria-controls="luma-chat-list"
+                  id={`luma-tab-${item.id}`}
                   onClick={() => setTab(item.id)}
                   className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors ${
                     activeTab
@@ -356,7 +409,7 @@ export default function MessengerPage() {
                   {item.icon ? <item.icon className="h-3.5 w-3.5" /> : null}
                   {item.label}
                   {count > 0 && (
-                    <span className="grid h-[17px] min-w-[17px] place-items-center rounded-full bg-luma-500 px-1 text-[9.5px] font-bold text-white">
+                    <span className="grid h-[17px] min-w-[17px] place-items-center rounded-full bg-luma-600 px-1 text-[10.5px] font-bold text-white">
                       {count > 99 ? "99+" : count}
                     </span>
                   )}
@@ -366,7 +419,43 @@ export default function MessengerPage() {
           </div>
         </div>
 
-        <div className="mt-2 flex-1 overflow-y-auto px-2 pb-3 pt-1 no-scrollbar">
+        <div
+          id="luma-chat-list"
+          role="tabpanel"
+          aria-labelledby={`luma-tab-${tab}`}
+          aria-label={t("chatList")}
+          className="mt-2 flex-1 overflow-y-auto px-2 pb-3 pt-1 no-scrollbar"
+        >
+          {hits && hits.length > 0 && (
+            <div className="mb-2 rounded-2xl border border-white/10 bg-white/[0.03] p-1.5">
+              <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                {t("searchResultsFor")} “{filter.trim()}”
+              </div>
+              {hits.map((hit) => (
+                <button
+                  key={hit.id}
+                  onClick={() => navigate(`/chat/${hit.chat_id}?jump=${hit.id}`)}
+                  className="flex w-full items-start gap-2 rounded-xl px-2 py-1.5 text-start hover:bg-white/[0.06]"
+                >
+                  <Search className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] font-medium text-slate-200">
+                      {chatTitleById.get(hit.chat_id) ?? "—"}
+                    </span>
+                    <span dir="auto" className="block truncate text-[12px] text-slate-400">
+                      {previewOf(hit.body, Boolean(hit.media_path), hit.media_name)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[10.5px] text-slate-500">
+                    {shortStamp(hit.created_at, lang)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {hits && hits.length === 0 && filter.trim().length >= 2 && !hitsLoading && (
+            <p className="px-3 py-2 text-[11.5px] text-slate-500">{t("noResults")}</p>
+          )}
           {loading ? (
             <div className="flex h-40 items-center justify-center text-slate-500">
               <Loader2 className="h-5 w-5 animate-spin" />
@@ -406,12 +495,14 @@ export default function MessengerPage() {
         </div>
 
         <div className="border-t border-white/[0.06] px-4 py-2.5 text-[10.5px] text-slate-600 safe-bottom">
-          Luma v2.1 · Realtime via Supabase
+          Luma {__APP_VERSION__} · Realtime via Supabase
         </div>
       </aside>
 
       {/* ------------------------------ main pane ------------------------------ */}
       <main
+        id="luma-main"
+        tabIndex={-1}
         className={`${
           mobileView === "list" ? "hidden" : "flex"
         } min-w-0 flex-1 flex-col lg:flex`}
@@ -429,7 +520,8 @@ export default function MessengerPage() {
               transition={{ duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }}
               className="flex h-full min-h-0 flex-col"
             >
-              <ChatWindow
+              <ErrorBoundary scope="chat" compact>
+                <ChatWindow
                 summary={active}
                 meId={meId}
                 onBack={() => {
@@ -437,7 +529,8 @@ export default function MessengerPage() {
                   navigate("/");
                 }}
                 onOpenInfo={() => setInfoOpen(true)}
-              />
+                />
+              </ErrorBoundary>
             </motion.div>
           ) : (
             <motion.div
@@ -458,9 +551,16 @@ export default function MessengerPage() {
                 <MessageSquarePlus className="h-4 w-4" />
                 {t("newChat")}
               </button>
-              <div className="mt-10 flex items-center gap-2 text-[11px] text-slate-600">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                Connected · realtime channels online
+              <div
+                role="status"
+                className="mt-10 flex items-center gap-2 text-[11px] text-slate-600"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    connection === "online" ? "animate-pulse bg-emerald-400" : "bg-amber-400"
+                  }`}
+                />
+                {connection === "online" ? t("connectedNow") : t("offlineNow")}
               </div>
             </motion.div>
           )}
@@ -504,17 +604,13 @@ function EmptySidebar({
         <MessageSquarePlus className="h-6 w-6 text-luma-300" />
       </div>
       <h3 className="mt-4 text-[15px] font-semibold text-white">
-        {tab === "archived"
-          ? "Nothing archived"
-          : filtered
-            ? t("noResults")
-            : t("noChatsTitle")}
+        {tab === "archived" ? t("archivedNothing") : filtered ? t("noResults") : t("noChatsTitle")}
       </h3>
       <p className="mt-1 max-w-[15rem] text-[12.5px] leading-relaxed text-slate-500">
         {tab === "archived"
-          ? "Archived chats are tucked away here. Swipe a conversation left to archive or restore it."
+          ? t("archivedHint")
           : filtered
-            ? "Try a different search term or folder."
+            ? t("tryDifferentSearch")
             : t("noChatsSubtitle")}
       </p>
       {!filtered && (

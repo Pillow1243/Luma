@@ -5,6 +5,13 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Secondary text was failing WCAG AA on the glass panels (4.18 / 2.62).
+        // 500/600 are lifted to accessible grays; light mode overrides them in
+        // index.css where a dark ink colour is required instead.
+        slate: {
+          500: "#8e9db4",
+          600: "#8494ab",
+        },
         luma: {
           50: "#f4f1ff",
           100: "#ebe5ff",

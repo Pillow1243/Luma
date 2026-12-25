@@ -189,3 +189,16 @@ maintenance window on the live project.
 * Policy expressions are verified behaviourally, not by fingerprint (§4).
 * Local runs on a PostgreSQL without `contrib` print `~` adaptation lines. Use
   `test:db --strict` where extensions are available to make those fatal.
+
+## 9. Known issue in the fingerprint harness
+
+`tests/db/migrate.mjs` normalises function bodies with
+`regexp_replace(prosrc, '\s+', ' ')` — but the SQL is embedded in a JavaScript
+string, so the value that reaches Postgres is `s+`, not `\s+`: runs of the
+letter `s` collapse to one space and whitespace is left untouched. Parity still
+holds (both the captured JSON and every replay apply the same transformation),
+so drift detection is not silently weaker in practice — but the intended
+normalisation is not happening. Fixing the escape **and** regenerating
+`supabase/baseline/03_production_fingerprints.json` against production must be
+one change; doing either alone makes the parity job fail.
+

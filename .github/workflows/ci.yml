@@ -22,13 +22,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Dependency vulnerability scan
+      - name: Dependency vulnerability scan (runtime)
         run: npm audit --omit=dev --audit-level=high
+
+      - name: Dependency vulnerability scan (dev toolchain)
+        # The APK build shells out to tar/@capacitor/cli; a regression there is
+        # worth failing on, but only after the runtime audit above.
+        run: npm audit --audit-level=high
 
       - name: Unit tests
         run: npm test
 
-      - name: Typecheck
+      - name: Typecheck + ESLint
         run: npm run lint
 
       - name: Build web bundle

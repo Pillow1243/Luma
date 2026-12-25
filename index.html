@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <title>Luma — Light up your conversations</title>
     <meta
@@ -12,10 +12,33 @@
       content="Luma is a premium realtime messenger with a glassmorphic dark UI, instant delivery, reactions and rich media."
     />
     <meta name="theme-color" content="#0b0716" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Luma" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Luma" />
+    <meta property="og:title" content="Luma — Light up your conversations" />
+    <meta
+      property="og:description"
+      content="A premium realtime messenger: instant delivery, reactions, voice waveforms, calls, and opt-in ratcheted secret chats."
+    />
+    <meta property="og:url" content="https://luma-messenger-chi.vercel.app/" />
+    <meta property="og:image" content="https://luma-messenger-chi.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Luma messenger" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="fa_IR" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Luma — Light up your conversations" />
+    <meta
+      name="twitter:description"
+      content="A premium realtime messenger: instant delivery, reactions, voice waveforms, calls, and opt-in ratcheted secret chats."
+    />
+    <meta name="twitter:image" content="https://luma-messenger-chi.vercel.app/og-image.png" />
+    <link rel="canonical" href="https://luma-messenger-chi.vercel.app/" />
     <link rel="icon" type="image/png" href="/icons/favicon-64.png" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -36,6 +59,11 @@
   <body>
     <div id="splash"><img src="/icons/icon-192.png" alt="Luma" /></div>
     <div id="root"></div>
+    <noscript>
+      <div style="display:grid;place-items:center;height:100%;padding:24px;text-align:center;color:#cbd5e1;font-family:system-ui,sans-serif">
+        <p>Luma needs JavaScript to run. Please enable it, or use the Android app.</p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

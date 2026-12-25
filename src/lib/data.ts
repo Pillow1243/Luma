@@ -7,6 +7,7 @@ import type {
   Invite,
   JoinRequest,
   LumaNotification,
+  LinkPreview,
   Message,
   MessageWithMeta,
   Profile,
@@ -172,7 +173,7 @@ export async function uploadChatMedia(
   file: File,
   onProgress?: (pct: number) => void
 ): Promise<{ path: string; name: string; type: string }> {
-  const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-80);
+  const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-80);
   const path = `${chatId}/${userId}/${Date.now()}-${safe}`;
   void onProgress; // supabase-js has no progress events; reserved for XHR backend
   const { error } = await supabase.storage.from(BUCKET_MEDIA).upload(path, file, {
@@ -234,7 +235,7 @@ export async function copyMediaToChat(
   suggestedName?: string
 ): Promise<{ path: string; name: string; type: string }> {
   const ext = sourcePath.split(".").pop()?.split("?")[0] ?? "bin";
-  const safeName = (suggestedName ?? `forwarded.${ext}`).replace(/[^\w.\-]+/g, "_").slice(-80);
+  const safeName = (suggestedName ?? `forwarded.${ext}`).replace(/[^\w.-]+/g, "_").slice(-80);
   const dest = `${targetChatId}/${userId}/${Date.now()}-${safeName}`;
   const { error } = await supabase.storage.from(BUCKET_MEDIA).copy(sourcePath, dest);
   if (error) throw error;
@@ -755,6 +756,47 @@ export async function searchMessages(filters: SearchFilters): Promise<MessageWit
   const { data, error } = await query;
   if (error) throw error;
   return hydrateMessages((data ?? []) as Message[]);
+}
+
+
+/* ------------------------------ link previews ---------------------------- */
+
+const previewCache = new Map<string, LinkPreview | null>();
+
+/**
+ * OpenGraph previews come from the `link-preview` Edge Function (SSRF-guarded,
+ * server-cached). Images are intentionally dropped: the production CSP allows
+ * images only from our own origin, Supabase and GIPHY, so rendering a remote
+ * `og:image` would either be blocked or require loosening the policy.
+ */
+export async function fetchLinkPreview(rawUrl: string): Promise<LinkPreview | null> {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+
+  const key = url.toString();
+  if (previewCache.has(key)) return previewCache.get(key) ?? null;
+
+  try {
+    const { data, error } = await supabase.functions.invoke("link-preview", {
+      body: { url: key },
+      headers: { "X-Luma-Contract": "v1" },
+    });
+    if (error) throw error;
+    const preview = (data as { preview?: LinkPreview } | null)?.preview ?? null;
+    const safe: LinkPreview | null = preview
+      ? { ...preview, imageUrl: null }
+      : null;
+    previewCache.set(key, safe);
+    return safe;
+  } catch {
+    previewCache.set(key, null);
+    return null;
+  }
 }
 
 /* ------------------------------- reactions ------------------------------- */

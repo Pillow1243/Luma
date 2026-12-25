@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { useToast } from "../context/ToastContext";
 import { useOffline } from "../context/OfflineContext";
 import { Modal } from "./Modal";
+import { useI18n } from "../lib/i18n";
 
 type Poll = {
   id: string;
@@ -16,7 +17,7 @@ type Option = { id: string; label: string; position: number };
 type Vote = { option_id: string; user_id: string };
 type Result = { option_id: string; votes: number };
 
-function useCountdown(closesAt: string | null): { label: string | null; closed: boolean } {
+function useCountdown(closesAt: string | null, lang: "en" | "fa"): { label: string | null; closed: boolean } {
   const [, setTick] = useState(0);
   useEffect(() => {
     if (!closesAt) return;
@@ -25,15 +26,18 @@ function useCountdown(closesAt: string | null): { label: string | null; closed: 
   }, [closesAt]);
   if (!closesAt) return { label: null, closed: false };
   const remaining = new Date(closesAt).getTime() - Date.now();
-  if (remaining <= 0) return { label: "Poll closed", closed: true };
+  const tr = (en: string, fa: string) => (lang === "fa" ? fa : en);
+  if (remaining <= 0) return { label: tr("Poll closed", "نظرسنجی بسته شد"), closed: true };
   const mins = Math.floor(remaining / 60000);
-  if (mins < 60) return { label: `Closes in ${mins}m`, closed: false };
+  if (mins < 60) return { label: tr(`Closes in ${mins}m`, `${mins} دقیقه تا پایان`), closed: false };
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return { label: `Closes in ${hours}h`, closed: false };
-  return { label: `Closes in ${Math.floor(hours / 24)}d`, closed: false };
+  if (hours < 24) return { label: tr(`Closes in ${hours}h`, `${hours} ساعت تا پایان`), closed: false };
+  return { label: tr(`Closes in ${Math.floor(hours / 24)}d`, `${Math.floor(hours / 24)} روز تا پایان`), closed: false };
 }
 
 export function PollBlock({ messageId, fallback, meId }: { messageId: string; fallback: string; meId: string }) {
+  const { lang } = useI18n();
+  const tr = (en: string, fa: string) => (lang === "fa" ? fa : en);
   const [poll, setPoll] = useState<Poll | null>(null);
   const [options, setOptions] = useState<Option[]>([]);
   const [myVotes, setMyVotes] = useState<Vote[]>([]);
@@ -42,7 +46,7 @@ export function PollBlock({ messageId, fallback, meId }: { messageId: string; fa
   const [voting, setVoting] = useState<string | null>(null);
   const { connection } = useOffline();
   const toast = useToast();
-  const { label: countdownLabel, closed } = useCountdown(poll?.closes_at ?? null);
+  const { label: countdownLabel, closed } = useCountdown(poll?.closes_at ?? null, lang);
 
   const refreshVotes = useCallback(async (pollId: string) => {
     const [{ data: mine }, { data: agg }] = await Promise.all([
@@ -97,7 +101,7 @@ export function PollBlock({ messageId, fallback, meId }: { messageId: string; fa
       if (error) throw error;
       await refreshVotes(poll.id);
     } catch (error) {
-      toast.push((error as Error).message || "Could not vote", "error");
+      toast.push((error as Error).message || tr("Could not vote", "رأی ثبت نشد"), "error");
     } finally {
       setVoting(null);
     }
@@ -115,9 +119,9 @@ export function PollBlock({ messageId, fallback, meId }: { messageId: string; fa
         <span className="flex items-center gap-2">
           <BarChart3 className="h-3.5 w-3.5" />
           {poll.anonymous ? (
-            <span className="flex items-center gap-1"><EyeOff className="h-3 w-3" /> Anonymous poll</span>
+            <span className="flex items-center gap-1"><EyeOff className="h-3 w-3" /> {tr("Anonymous poll", "نظرسنجی ناشناس")}</span>
           ) : (
-            <span className="flex items-center gap-1"><Eye className="h-3 w-3" /> Votes visible to members</span>
+            <span className="flex items-center gap-1"><Eye className="h-3 w-3" /> {tr("Votes visible to members", "رأی‌ها برای اعضا قابل مشاهده است")}</span>
           )}
         </span>
         {countdownLabel && (
@@ -126,9 +130,9 @@ export function PollBlock({ messageId, fallback, meId }: { messageId: string; fa
           </span>
         )}
       </div>
-      <p className="mt-2 font-semibold">{poll.question}</p>
+      <p dir="auto" className="mt-2 font-semibold">{poll.question}</p>
       {poll.allow_multiple && (
-        <p className="mt-0.5 text-[10.5px] opacity-60">Select one or more options</p>
+        <p className="mt-0.5 text-[10.5px] opacity-60">{tr("Select one or more options", "یک یا چند گزینه را انتخاب کنید")}</p>
       )}
       <div className="mt-3 space-y-2">
         {options.map((option) => {
@@ -144,7 +148,7 @@ export function PollBlock({ messageId, fallback, meId }: { messageId: string; fa
                 mine ? "border-emerald-300/60" : "border-white/20"
               }`}
             >
-              <span className="absolute inset-y-0 left-0 bg-white/15 transition-all" style={{ width: `${percent}%` }} />
+              <span className="absolute inset-y-0 start-0 bg-white/15 transition-all" style={{ width: `${percent}%` }} />
               <span className="relative">
                 {option.label}
                 {mine ? " ✓" : ""}
@@ -173,6 +177,8 @@ export function CreatePollModal({
   chatId: string;
   onCreated: () => void;
 }) {
+  const { lang, t } = useI18n();
+  const tr = (en: string, fa: string) => (lang === "fa" ? fa : en);
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState(["", ""]);
   const [allowMultiple, setAllowMultiple] = useState(false);
@@ -184,7 +190,7 @@ export function CreatePollModal({
   async function submit() {
     const cleaned = options.map((v) => v.trim()).filter(Boolean);
     if (!question.trim() || cleaned.length < 2) {
-      toast.push("Add a question and at least two options", "error");
+      toast.push(t("pollAddAtLeastTwo"), "error");
       return;
     }
     setSaving(true);
@@ -213,7 +219,7 @@ export function CreatePollModal({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Create a poll" subtitle="Ask the chat a question with up to 10 options.">
+    <Modal open={open} onClose={onClose} title={t("createPoll")} subtitle={tr("Ask the chat a question with up to 10 options.", "پرسشی با حداکثر ۱۰ گزینه از گفتگو بپرسید.")}>
       <label className="block text-xs font-medium text-slate-300">
         Question
         <input
@@ -221,7 +227,8 @@ export function CreatePollModal({
           onChange={(e) => setQuestion(e.target.value)}
           maxLength={240}
           className="field mt-2"
-          placeholder="What would you like to ask?"
+          placeholder={t("pollQuestion")}
+                dir="auto"
         />
       </label>
       <div className="mt-4 space-y-2">
@@ -237,7 +244,7 @@ export function CreatePollModal({
             {options.length > 2 && (
               <button
                 onClick={() => setOptions((prev) => prev.filter((_, j) => j !== i))}
-                aria-label={`Remove option ${i + 1}`}
+                aria-label={`${t("pollRemoveOption")} ${i + 1}`}
                 className="btn-icon shrink-0"
               >
                 <Trash2 className="h-4 w-4" />
@@ -254,7 +261,7 @@ export function CreatePollModal({
 
       <div className="mt-5 space-y-3 border-t border-white/10 pt-4">
         <label className="flex items-center justify-between text-xs font-medium text-slate-300">
-          <span>Allow multiple answers</span>
+          <span>{tr("Allow multiple answers", "اجازهٔ پاسخ چندگانه")}</span>
           <input
             type="checkbox"
             checked={allowMultiple}
@@ -278,7 +285,7 @@ export function CreatePollModal({
             onChange={(e) => setClosesIn(e.target.value as typeof closesIn)}
             className="field mt-2"
           >
-            <option value="">No deadline</option>
+            <option value="">{tr("No deadline", "بدون مهلت")}</option>
             <option value="3600">1 hour</option>
             <option value="86400">1 day</option>
             <option value="604800">1 week</option>

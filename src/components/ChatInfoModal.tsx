@@ -24,6 +24,7 @@ import {
   Timer,
 } from "lucide-react";
 import { Modal } from "./Modal";
+import { useI18n } from "../lib/i18n";
 import { Avatar } from "./Avatar";
 import {
   addChatMember,
@@ -72,6 +73,8 @@ export function ChatInfoModal({
   summary: ChatSummary | null;
   meId: string;
 }) {
+  const { lang } = useI18n();
+  const tr = (en: string, fa: string) => (lang === "fa" ? fa : en);
   const toast = useToast();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -126,14 +129,14 @@ export function ChatInfoModal({
     if (!chatId) return;
     const { error } = await supabase.rpc("set_slow_mode", { p_chat: chatId, p_seconds: slowMode });
     if (error) toast.push("Could not update slow mode", "error");
-    else toast.push("Slow mode updated", "success");
+    else toast.push(tr("Slow mode updated", "حالت آهسته به‌روزرسانی شد"), "success");
   }
 
   async function saveMemberLimit() {
     if (!chatId) return;
     const { error } = await supabase.rpc("set_member_limit", { p_chat: chatId, p_limit: memberLimit });
     if (error) toast.push("Could not update member limit", "error");
-    else toast.push("Member limit updated", "success");
+    else toast.push(tr("Member limit updated", "سقف اعضا به‌روزرسانی شد"), "success");
   }
 
   async function toggleAudit() {
@@ -209,7 +212,7 @@ export function ChatInfoModal({
     try {
       if (isChannel) await updateChannel(chat.id, { name });
       else await updateGroup(chat.id, name);
-      toast.push("Name updated", "success");
+      toast.push(tr("Name updated", "نام به‌روزرسانی شد"), "success");
       setRenaming(false);
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Could not rename", "error");
@@ -222,7 +225,7 @@ export function ChatInfoModal({
     setSavingDesc(true);
     try {
       await updateChannel(chat.id, { description: descDraft.trim() });
-      toast.push("Description updated", "success");
+      toast.push(tr("Description updated", "توضیحات به‌روزرسانی شد"), "success");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Could not update description", "error");
     } finally {
@@ -243,7 +246,7 @@ export function ChatInfoModal({
       const path = await uploadChatAvatar(chat.id, meId, file);
       if (isChannel) await updateChannel(chat.id, { avatarPath: path });
       else await updateGroup(chat.id, undefined, path);
-      toast.push("Avatar updated", "success");
+      toast.push(tr("Avatar updated", "آواتار به‌روزرسانی شد"), "success");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Upload failed", "error");
     } finally {
@@ -318,7 +321,7 @@ export function ChatInfoModal({
     const link = `${window.location.origin}/join/${token}`;
     try {
       await navigator.clipboard.writeText(link);
-      toast.push("Invite link copied", "success");
+      toast.push(tr("Invite link copied", "لینک دعوت کپی شد"), "success");
     } catch {
       toast.push("Could not copy link", "error");
     }
@@ -560,7 +563,7 @@ export function ChatInfoModal({
             <button className="btn-ghost px-2 py-1 text-[11px]" onClick={() => void saveMemberLimit()}>Save</button>
           </label>
           <button className="text-[11px] text-luma-200" onClick={() => void toggleAudit()}>{auditOpen ? "Hide activity log" : "View activity log"}</button>
-          {auditOpen && <div className="max-h-40 space-y-1 overflow-auto">{auditRows.map((row) => <div key={row.id} className="text-[10px] text-slate-400">{row.action} · {new Date(row.created_at).toLocaleString()}</div>)}</div>}
+          {auditOpen && <div className="max-h-40 space-y-1 overflow-auto">{auditRows.map((row) => <div key={row.id} className="text-[11px] text-slate-400">{row.action} · {new Date(row.created_at).toLocaleString()}</div>)}</div>}
         </div>
       )}
 
@@ -671,7 +674,7 @@ export function ChatInfoModal({
         <div className="mt-5">
           <button onClick={() => setInvitesOpen((v) => !v)} className="flex w-full items-center gap-2 text-[12px] font-medium uppercase tracking-wider text-slate-500 hover:text-slate-300">
             <Link2 className="h-3.5 w-3.5" /> Invite links
-            <span className="ml-auto text-[10.5px] normal-case tracking-normal text-slate-600">{invites.length} active</span>
+            <span className="ms-auto text-[10.5px] normal-case tracking-normal text-slate-600">{invites.length} active</span>
           </button>
           {invitesOpen && (
             <div className="mt-2 space-y-1.5">
@@ -683,7 +686,7 @@ export function ChatInfoModal({
                 <div key={inv.token} className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2">
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-mono text-[11.5px] text-luma-200">/join/{inv.token.slice(0, 12)}…</div>
-                    <div className="text-[10px] text-slate-500">
+                    <div className="text-[11px] text-slate-500">
                       {inv.uses}/{inv.max_uses} uses{inv.expires_at ? ` · expires ${new Date(inv.expires_at).toLocaleDateString()}` : ""}
                     </div>
                   </div>
@@ -718,8 +721,9 @@ export function ChatInfoModal({
           </button>
         )}
         <p className="mt-2 px-3 text-[10.5px] leading-relaxed text-slate-600">
-          Messages are stored securely. Media is served via short-lived signed URLs.
-          Only participants can read this conversation.
+          {tr("Messages are stored securely. Media is served via short-lived signed URLs.",
+            "پیام‌ها امن ذخیره می‌شوند و رسانه‌ها با لینک‌های امضاشده و کوتاه‌مدت سرو می‌شوند.")}
+          {tr("Only participants can read this conversation.", "فقط اعضای این گفتگو می‌توانند آن را بخوانند.")}
         </p>
       </div>
       <ReportModal

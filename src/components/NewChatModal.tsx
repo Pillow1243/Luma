@@ -376,7 +376,7 @@ export function NewChatModal({
                   <span
                     className={`grid h-5 w-5 place-items-center rounded-full border transition-colors ${
                       isSel
-                        ? "border-luma-400 bg-luma-500 text-white"
+                        ? "border-luma-400 bg-luma-600 text-white"
                         : "border-white/20 text-transparent"
                     }`}
                   >

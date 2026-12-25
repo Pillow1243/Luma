@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Eye, EyeOff, Globe, Loader2, Mail, Lock, Sparkles, User } from "lucide-react";
 import { Aurora } from "../components/Aurora";
@@ -64,7 +65,7 @@ export default function AuthPage() {
         toast.push("Welcome back to Luma", "success");
       } else {
         if (password.length < 8) {
-          toast.push(t("passwordMinHint"), "error");
+          toast.push(t("passwordWeak"), "error");
           return;
         }
         const { needsConfirm } = await signUp(email.trim(), password, displayName.trim());
@@ -80,14 +81,6 @@ export default function AuthPage() {
     } finally {
       setBusy(false);
     }
-  }
-
-  function useDemo() {
-    const n = Math.floor(Math.random() * 9000) + 1000;
-    setMode("signup");
-    setEmail(`luma.test${n}@example.com`);
-    setPassword(`LumaTest!${n}`);
-    setDisplayName(`Guest ${n}`);
   }
 
   return (
@@ -350,7 +343,7 @@ export default function AuthPage() {
                           type="button"
                           onClick={() => setShowPw((v) => !v)}
                           className="absolute end-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 transition-colors hover:text-slate-300"
-                          aria-label={showPw ? "Hide password" : "Show password"}
+                          aria-label={showPw ? t("hidePassword") : t("showPassword")}
                         >
                           {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                         </button>
@@ -398,15 +391,6 @@ export default function AuthPage() {
                     </button>
                   )}
 
-                  {mode === "signup" && (
-                    <button
-                      type="button"
-                      onClick={useDemo}
-                      className="w-full text-center text-[12.5px] text-slate-500 transition-colors hover:text-luma-300"
-                    >
-                      Fill in a throwaway test account
-                    </button>
-                  )}
                 </motion.form>
               )}
             </AnimatePresence>
@@ -418,6 +402,15 @@ export default function AuthPage() {
             </div>
             <p className="mt-3 text-center text-[11.5px] leading-relaxed text-slate-600">
               Protected by Supabase Auth · Luma never stores your password in plain text.
+            </p>
+            <p className="mt-2 text-center text-[11.5px] text-slate-500">
+              <Link to="/privacy" className="underline underline-offset-2 hover:text-luma-200">
+                {t("privacyPolicy")}
+              </Link>
+              <span aria-hidden="true"> · </span>
+              <Link to="/terms" className="underline underline-offset-2 hover:text-luma-200">
+                {t("termsOfUse")}
+              </Link>
             </p>
           </div>
         </motion.div>

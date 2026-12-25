@@ -52,10 +52,21 @@
     color: inherit;
   }
 
+  /* Inputs/textareas draw their own ring via `.field`; never remove the
+     indicator without replacing it (WCAG 2.4.7). */
   input:focus,
   textarea:focus,
-  button:focus {
+  select:focus {
     outline: none;
+  }
+
+  :where(a, button, [role="button"], [role="tab"], [tabindex]):focus-visible {
+    outline: 2px solid #c4b5fd;
+    outline-offset: 2px;
+    border-radius: 0.75rem;
+  }
+  html.light :where(a, button, [role="button"], [role="tab"], [tabindex]):focus-visible {
+    outline-color: #6d28d9;
   }
 
   /* iOS safe areas / Capacitor status bar */
@@ -126,6 +137,23 @@
 
   .divider {
     @apply h-px w-full bg-gradient-to-r from-transparent via-white/10 to-transparent;
+  }
+
+  .skip-link {
+    position: fixed;
+    inset-inline-start: 1rem;
+    top: -4rem;
+    z-index: 900;
+    border-radius: 0.9rem;
+    background: #7c3aed;
+    color: #fff;
+    padding: 0.6rem 1rem;
+    font-size: 13px;
+    font-weight: 600;
+    transition: top 0.18s ease;
+  }
+  .skip-link:focus-visible {
+    top: 1rem;
   }
 
   .no-scrollbar::-webkit-scrollbar {
@@ -265,3 +293,106 @@ html[data-accent="rose"] .text-luma-300 { color: #fda4af; }
 html[data-accent="rose"] .text-luma-200 { color: #fecdd3; }
 html[data-accent="amber"] .text-luma-300 { color: #fcd34d; }
 html[data-accent="amber"] .text-luma-200 { color: #fde68a; }
+
+/* -------------------------------- light theme ----------------------------
+ * The app is written with dark-tuned utilities (`bg-white/5`, `text-white`,
+ * `border-white/10`). Rather than fork every component, light mode remaps those
+ * primitives here: surfaces become translucent ink on a light backdrop, and
+ * text/accent colours are inverted with values that keep WCAG AA contrast.
+ * Selectors are scoped under `html.light` and outrank the single-class
+ * utilities they replace, so no `!important` is needed.
+ * ------------------------------------------------------------------------- */
+html.light {
+  color-scheme: light;
+}
+
+html.light body {
+  background-color: #f4f1ff;
+  color: #1b1230;
+  background-image:
+    radial-gradient(110% 75% at 8% -8%, rgba(139, 92, 246, 0.16) 0%, transparent 55%),
+    radial-gradient(90% 65% at 100% 0%, rgba(99, 102, 241, 0.12) 0%, transparent 58%),
+    radial-gradient(120% 90% at 50% 115%, rgba(124, 58, 237, 0.1) 0%, transparent 62%);
+}
+
+/* surfaces */
+html.light [class*="bg-luma-ink"] {
+  background-color: rgba(255, 255, 255, 0.66);
+}
+html.light [class*="bg-white/"] {
+  background-color: rgba(28, 15, 60, 0.05);
+}
+html.light [class*="bg-black/"] {
+  background-color: rgba(28, 15, 60, 0.06);
+}
+html.light [class*="border-white/"] {
+  border-color: rgba(28, 15, 60, 0.12);
+}
+html.light [class*="border-luma-ink"] {
+  border-color: #f4f1ff;
+}
+html.light .glass,
+html.light .glass-panel,
+html.light .glass-strong {
+  background-color: rgba(255, 255, 255, 0.72);
+  border-color: rgba(28, 15, 60, 0.12);
+  box-shadow: 0 24px 60px -30px rgba(28, 15, 60, 0.35);
+}
+html.light .glass-panel::before {
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0) 55%);
+}
+html.light .field {
+  background-color: rgba(255, 255, 255, 0.8);
+  border-color: rgba(28, 15, 60, 0.14);
+  color: #1b1230;
+}
+html.light .field::placeholder {
+  color: #6b6280;
+}
+html.light .btn-ghost,
+html.light .btn-icon {
+  background-color: rgba(255, 255, 255, 0.7);
+  border-color: rgba(28, 15, 60, 0.14);
+  color: #2b2140;
+}
+html.light .btn-ghost:hover,
+html.light .btn-icon:hover {
+  background-color: rgba(124, 58, 237, 0.1);
+}
+html.light .chip {
+  background-color: rgba(124, 58, 237, 0.08);
+  border-color: rgba(124, 58, 237, 0.18);
+  color: #4a3f63;
+}
+
+/* type */
+html.light .text-white { color: #140b24; }
+html.light .text-slate-100 { color: #1b1230; }
+html.light .text-slate-200 { color: #2b2140; }
+html.light .text-slate-300 { color: #3a2f52; }
+html.light .text-slate-400 { color: #4a3f63; }
+html.light .text-slate-500 { color: #5b5075; }
+html.light .text-slate-600 { color: #6b6280; }
+html.light .placeholder-slate-500::placeholder { color: #6b6280; }
+html.light .text-luma-100 { color: #4c1d95; }
+html.light .text-luma-200 { color: #5b21b6; }
+html.light .text-luma-300 { color: #6d28d9; }
+html.light .text-emerald-200,
+html.light .text-emerald-300,
+html.light .text-emerald-400 { color: #047857; }
+html.light .text-rose-200,
+html.light .text-rose-300 { color: #b91c1c; }
+html.light .text-amber-100,
+html.light .text-amber-200 { color: #92400e; }
+html.light .text-cyan-100 { color: #0e7490; }
+html.light .text-slate-100\/90 { color: rgba(27, 18, 48, 0.9); }
+
+/* gradients, rings and overlays keep white text */
+html.light [class*="bg-luma-gradient"],
+html.light [class*="bg-luma-gradient"] :where(span, div, p, svg, strong) {
+  color: #ffffff;
+}
+html.light .bg-luma-gradient { box-shadow: 0 10px 26px -14px rgba(124, 58, 237, 0.6); }
+html.light .bg-luma-500 { background-color: #7c3aed; }
+html.light .ring-luma-400\/40 { --tw-ring-color: rgba(124, 58, 237, 0.55); }
+html.light .ring-offset-luma-ink { --tw-ring-offset-color: #f4f1ff; }
