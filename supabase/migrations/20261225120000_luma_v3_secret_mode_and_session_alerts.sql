@@ -81,7 +81,7 @@ begin
 end
 $$;
 revoke all on function public.set_secret_mode(uuid, boolean) from public, anon;
-grant execute on function public.set_secret_mode(uuid, boolean) to authenticated;
+grant execute on function public.set_secret_mode(uuid, boolean) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- 2. New-device alerts
@@ -128,6 +128,7 @@ begin
 end
 $$;
 revoke all on function public.notify_new_session() from public, anon, authenticated;
+grant execute on function public.notify_new_session() to service_role;
 
 drop trigger if exists user_sessions_new_device on public.user_sessions;
 create trigger user_sessions_new_device
@@ -165,6 +166,7 @@ begin
 end
 $$;
 revoke all on function public.sync_secret_mutual() from public, anon, authenticated;
+grant execute on function public.sync_secret_mutual() to service_role;
 
 drop trigger if exists chat_participants_secret_sync on public.chat_participants;
 create trigger chat_participants_secret_sync

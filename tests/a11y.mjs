@@ -12,6 +12,7 @@
  * and a prior `npm run build`. Serious and critical violations fail the run.
  */
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -73,7 +74,11 @@ async function main() {
   await waitForServer();
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
-  const axeSource = (await import("axe-core")).default.source;
+  // Read axe from disk and evaluate it inside the page: importing axe-core in
+  // Node touches `window`, and injecting a <script> would be subject to the
+  // production CSP (`script-src 'self'`).
+  const require = createRequire(import.meta.url);
+  const axeSource = fs.readFileSync(require.resolve("axe-core"), "utf8");
   const failures = [];
 
   for (const scenario of SCENARIOS) {
@@ -125,7 +130,12 @@ async function main() {
 
   if (failures.length) {
     console.error("\nAccessibility regressions:");
-    for (const failure of failures) console.error(`  · ${failure}`);
+    for (const failure of failures) {
+      console.error(`  · ${failure}`);
+      // Workflow command: surfaces in the job annotation even when the log
+      // cannot be downloaded.
+      console.log(`::error title=Accessibility::${failure.replace(/\n/g, " ").slice(0, 900)}`);
+    }
     process.exit(1);
   }
   console.log("\nAccessibility suite OK.");
@@ -133,6 +143,8 @@ async function main() {
 
 main().catch((error) => {
   console.error(error);
+  const message = (error && (error.stack || error.message)) || String(error);
+  console.log(`::error title=A11y suite crashed::${message.replace(/\n/g, " ").slice(0, 900)}`);
   stop();
   process.exit(1);
 });
