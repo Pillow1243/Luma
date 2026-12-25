@@ -82,7 +82,13 @@ async function main() {
   const failures = [];
 
   for (const scenario of SCENARIOS) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    // Entrance animations leave elements at opacity 0 / mid-transform for the
+    // first ~600 ms, which makes axe composite them against a half-faded
+    // backdrop and report contrast failures that do not exist once settled.
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      reducedMotion: "reduce",
+    });
     const page = await context.newPage();
     // Seed the app's own preferences before the bundle boots.
     await page.addInitScript(
@@ -99,7 +105,18 @@ async function main() {
     await page.goto(`${BASE}${scenario.path}`, { waitUntil: "domcontentloaded" });
     // The shell renders after `Booting`; wait for real content, not a timer.
     await page.waitForSelector("main, form, h1, [role=main]", { timeout: 30_000 });
-    await page.waitForTimeout(500);
+    await page
+      .waitForFunction(
+        () =>
+          [...document.querySelectorAll("*")].every((el) => {
+            const style = getComputedStyle(el);
+            return style.opacity === "1" && style.transform === "none";
+          }),
+        null,
+        { timeout: 6000 }
+      )
+      .catch(() => {});
+    await page.waitForTimeout(600);
     // Evaluated rather than injected as a <script> tag so the run does not
     // depend on the page's CSP (production sends script-src 'self').
     await page.evaluate(axeSource);

@@ -161,7 +161,7 @@ export default function AuthPage() {
           </div>
         </div>
 
-        <div className="text-[12px] text-slate-600">
+        <div className="text-[12px] text-white/55">
           © {new Date().getFullYear()} Luma · Built for the web and Android
         </div>
       </aside>
@@ -397,10 +397,10 @@ export default function AuthPage() {
 
             <div className="mt-6 flex items-center gap-3">
               <div className="h-px flex-1 bg-white/10" />
-              <span className="text-[11px] uppercase tracking-widest text-slate-600">secure</span>
+              <span className="text-[11px] uppercase tracking-widest text-white/55">secure</span>
               <div className="h-px flex-1 bg-white/10" />
             </div>
-            <p className="mt-3 text-center text-[11.5px] leading-relaxed text-slate-600">
+            <p className="mt-3 text-center text-[11.5px] leading-relaxed text-white/60">
               Protected by Supabase Auth · Luma never stores your password in plain text.
             </p>
             <p className="mt-2 text-center text-[11.5px] text-slate-500">
