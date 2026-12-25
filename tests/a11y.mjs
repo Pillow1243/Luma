@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+/**
+ * Accessibility regression test.
+ *
+ * Serves the production build and runs axe-core against the screens a logged-out
+ * visitor actually sees (sign-in form in LTR and RTL, plus the legal pages). The
+ * audit that preceded this update found real a11y defects — unlabeled icon
+ * buttons, contrast failures, a missing lang/dir switch — and none of that was
+ * guarded by a test. This is that guard.
+ *
+ * Requires a Chrome/Chromium binary (`CHROME_PATH`, default /usr/bin/google-chrome)
+ * and a prior `npm run build`. Serious and critical violations fail the run.
+ */
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+
+const PORT = Number(process.env.A11Y_PORT ?? 4319);
+const BASE = `http://127.0.0.1:${PORT}`;
+const CHROME =
+  process.env.CHROME_PATH ??
+  ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) =>
+    fs.existsSync(p)
+  );
+
+if (!CHROME) {
+  console.error("No Chrome/Chromium found; set CHROME_PATH to run the accessibility suite.");
+  process.exit(1);
+}
+if (!fs.existsSync(path.resolve("dist/index.html"))) {
+  console.error("dist/index.html is missing — run `npm run build` first.");
+  process.exit(1);
+}
+
+const preview = spawn(
+  "npx",
+  ["vite", "preview", "--port", String(PORT), "--strictPort", "--host", "127.0.0.1"],
+  { stdio: ["ignore", "pipe", "pipe"] }
+);
+let previewLog = "";
+preview.stdout.on("data", (d) => (previewLog += d.toString()));
+preview.stderr.on("data", (d) => (previewLog += d.toString()));
+
+const stop = () => {
+  if (!preview.killed) preview.kill("SIGTERM");
+};
+process.on("exit", stop);
+
+async function waitForServer(timeoutMs = 30_000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const res = await fetch(BASE, { redirect: "manual" });
+      if (res.ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error(`preview server did not start:\n${previewLog.slice(-2000)}`);
+}
+
+const SCENARIOS = [
+  { name: "sign-in (LTR, dark)", path: "/", lang: null, theme: "dark" },
+  { name: "sign-in (RTL, light)", path: "/", lang: "fa", theme: "light" },
+  { name: "privacy policy", path: "/privacy", lang: "fa", theme: "light" },
+];
+
+const serious = new Set(["serious", "critical"]);
+
+async function main() {
+  await waitForServer();
+  const { chromium } = await import("playwright-core");
+  const browser = await chromium.launch({ executablePath: CHROME, args: ["--no-sandbox"] });
+  const axeSource = (await import("axe-core")).default.source;
+  const failures = [];
+
+  for (const scenario of SCENARIOS) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    // Seed the app's own preferences before the bundle boots.
+    await page.addInitScript(
+      ({ lang, theme }) => {
+        try {
+          if (lang) localStorage.setItem("luma-lang", lang);
+          if (theme) localStorage.setItem("luma-theme", theme);
+        } catch {
+          /* ignore */
+        }
+      },
+      { lang: scenario.lang, theme: scenario.theme }
+    );
+    await page.goto(`${BASE}${scenario.path}`, { waitUntil: "domcontentloaded" });
+    // The shell renders after `Booting`; wait for real content, not a timer.
+    await page.waitForSelector("main, form, h1, [role=main]", { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    // Evaluated rather than injected as a <script> tag so the run does not
+    // depend on the page's CSP (production sends script-src 'self').
+    await page.evaluate(axeSource);
+    const result = await page.evaluate(async () => {
+      return await window.axe.run(document, {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"] },
+      });
+    });
+
+    const blocking = result.violations.filter((v) => serious.has(v.impact));
+    if (blocking.length) {
+      failures.push(
+        `${scenario.name}: ${blocking
+          .map((v) => `${v.id} (${v.impact}) ×${v.nodes.length} — ${v.help}`)
+          .join("; ")}`
+      );
+    }
+    console.log(
+      `${blocking.length ? "✗" : "✓"} ${scenario.name} — ${
+        result.violations.length
+      } violation(s), ${blocking.length} blocking, ${result.passes.length} checks passed`
+    );
+    await context.close();
+  }
+
+  await browser.close();
+  stop();
+
+  if (failures.length) {
+    console.error("\nAccessibility regressions:");
+    for (const failure of failures) console.error(`  · ${failure}`);
+    process.exit(1);
+  }
+  console.log("\nAccessibility suite OK.");
+}
+
+main().catch((error) => {
+  console.error(error);
+  stop();
+  process.exit(1);
+});

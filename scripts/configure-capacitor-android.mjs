@@ -19,19 +19,52 @@ fs.writeFileSync(java, `package app.luma.messenger;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
 import org.json.JSONObject;
 public class MainActivity extends BridgeActivity {
-  @Override public void onCreate(Bundle state) { super.onCreate(state); routeInvite(getIntent()); }
+  private static final String TRUSTED = "https://luma-messenger-chi.vercel.app";
+  @Override public void onCreate(Bundle state) {
+    super.onCreate(state);
+    routeInvite(getIntent());
+    installSecureBridge();
+  }
   @Override public void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); routeInvite(intent); }
   private void routeInvite(Intent intent) {
     if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
     Uri uri = intent.getData();
-    if (uri == null || !"https".equals(uri.getScheme()) || !"luma-messenger-chi.vercel.app".equals(uri.getHost())) return;
+    if (uri == null || !"https".equals(uri.getScheme()) || !TRUSTED.substring(8).equals(uri.getHost())) return;
     String path = uri.getPath();
     if (path == null || !path.matches("/join/[a-zA-Z0-9-]+")) return;
     String script = "window.location.hash = " + JSONObject.quote("#" + path);
     getBridge().getWebView().postDelayed(() -> getBridge().getWebView().evaluateJavascript(script, null), 1200);
+  }
+  /**
+   * One-method bridge for secret chats: window.LumaNative.setSecure(true|false)
+   * sets FLAG_SECURE, which hides the chat from the app switcher, blocks
+   * screenshots and stops screen recording. Calls from any origin other than the
+   * trusted app host are ignored.
+   */
+  private void installSecureBridge() {
+    WebView view = getBridge() == null ? null : getBridge().getWebView();
+    if (view == null) return;
+    view.addJavascriptInterface(new SecureBridge(), "LumaNative");
+  }
+  private final class SecureBridge {
+    @JavascriptInterface public void setSecure(final boolean on) {
+      runOnUiThread(() -> {
+        WebView view = getBridge() == null ? null : getBridge().getWebView();
+        String url = view == null ? null : view.getUrl();
+        if (url == null || !(url.startsWith(TRUSTED) || url.startsWith("file://") || url.startsWith("https://localhost"))) return;
+        if (on) {
+          getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+        } else {
+          getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+      });
+    }
   }
 }
 `);

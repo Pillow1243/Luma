@@ -93,3 +93,64 @@ export function previewOf(body: string | null, hasMedia: boolean, mediaName?: st
   if (hasMedia) return mediaName ? `📎 ${mediaName}` : "📎 Attachment";
   return "No messages yet";
 }
+
+/* ---------------------------- locale formatting --------------------------- */
+
+const FA_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
+
+/**
+ * Western digits inside a Persian sentence ("۳ پیام جدید" not "3 پیام جدید").
+ * Only ASCII digits are touched, so dates that already went through Intl keep
+ * their Persian numerals.
+ */
+export function localizeDigits(value: string | number, lang: "en" | "fa"): string {
+  const text = String(value);
+  if (lang !== "fa") return text;
+  return text.replace(/[0-9]/g, (d) => FA_DIGITS[Number(d)]);
+}
+
+/**
+ * Gregorian ISO timestamp rendered in the Persian (Jalali) calendar for `fa`,
+ * and in the browser locale otherwise. Used wherever a user must reason about a
+ * concrete moment — scheduled sends, session history, retention notices.
+ */
+export function absoluteDateTime(iso: string, lang: "en" | "fa" = "en"): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  if (lang === "fa") {
+    return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(d);
+  }
+  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(d);
+}
+
+/** Jalali date only (no time) for day separators in the Persian UI. */
+export function jalaliDate(iso: string): string {
+  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(iso));
+}
+
+/**
+ * Folds the letters Persian typists use interchangeably (ي/ی, ك/ک, آ/أ/إ/ا),
+ * drops diacritics and collapses whitespace so "علي" finds "علی". Used by every
+ * client-side filter; the server-side search keeps its own `ILIKE`.
+ */
+export function normalizeSearch(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/[ۀة]/g, "ه")
+    // Diacritics, tatweel and zero-width joiners: "می‌روم" must match "میروم".
+    .replace(/[\u064B-\u0652\u0670\u0640\u200B-\u200F\uFEFF]/g, "")
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/\s+/g, " ")
+    .trim();
+}

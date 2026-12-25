@@ -390,3 +390,31 @@ The six tracked differences are the undeployed migrations; the parity suite
 fails on anything *untracked*, so drift cannot hide behind them.
 
 `npm run lint`, `npm test` (11/11) and `npm run build` are green on this branch.
+
+---
+
+## Trust wave (mutual secret mode, 2FA, new-device alerts)
+
+Applied in the migration `20261225120000_luma_v3_secret_mode_and_session_alerts.sql`
+and the client modules listed below. Every claim here is backed by a test that
+runs in CI, except where explicitly marked.
+
+| control | where | tested by |
+|---|---|---|
+| Secret mode is per participant and mutual | `chat_participants.secret_enabled`, `chats.secret_mutual`, `set_secret_mode()` | `tests/db/security.mjs` + `tests/db/parity.mjs` (CI) |
+| One-sided encryption is never advertised as mutual | `ChatWindow` banner states (`secretDeviceBanner` / `secretPeerReady`) | manual + unit copy |
+| Safety number scannable | `QrCode.tsx` (inline SVG, CSP-safe) | visual |
+| New device alerts | `notify_new_session()` + `registerDeviceSession()` | `tests/db/security.mjs` (CI) |
+| Secret chats hidden from the Android app switcher | `FLAG_SECURE` via `LumaNative.setSecure` in both shells | CI compiles the Capacitor shell (`capacitor-debug`); the ecj shell is not compiled in CI |
+| Second factor | `TwoFactorSection` + `MfaGate` (Supabase TOTP) | manual; the gate fails open on network errors by design |
+| Search/locale hardening | `normalizeSearch`, `localizeDigits`, `absoluteDateTime` | `tests/locale.test.ts` |
+| Size and a11y regressions | `scripts/perf-budget.mjs`, `tests/a11y.mjs` | CI (`test:perf`, `test:a11y`) |
+
+Residual risks that this wave does **not** remove:
+
+- TOTP has no recovery codes in Supabase's implementation. Losing the
+  authenticator means using another signed-in device or support. Documented in
+  the UI copy rather than papered over.
+- `FLAG_SECURE` is Android-only; iOS/desktop still show the chat in the task
+  switcher.
+- The ratchet itself still has had no independent review.

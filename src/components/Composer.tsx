@@ -14,7 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { bytes } from "../lib/format";
+import { absoluteDateTime, bytes } from "../lib/format";
 import { useToast } from "../context/ToastContext";
 import { useI18n } from "../lib/i18n";
 import { MAX_MESSAGE_CHARS } from "../lib/limits";
@@ -83,7 +83,7 @@ export function Composer({
   onCreatePoll?: () => void;
 }) {
   const toast = useToast();
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   // Drafts are scoped by user: on a shared device, signing out and back in as
   // somebody else must never restore the previous account's unsent text.
   const draftKey = `luma-draft:${meId}:${chatId}`;
@@ -748,14 +748,21 @@ export function Composer({
             {scheduledOpen ? t("hideScheduled") : t("scheduledMessages")}
           </button>
           {scheduledAt && (
-            <input
-              aria-label={t("scheduledSendTime")}
-              type="datetime-local"
-              value={scheduledAt}
-              min={localDateTimeInput(new Date(Date.now() + 60_000))}
-              onChange={(e) => setScheduledAt(e.target.value)}
-              className="field w-auto py-1 text-[11px]"
-            />
+            <>
+              <input
+                aria-label={t("scheduledSendTime")}
+                type="datetime-local"
+                value={scheduledAt}
+                min={localDateTimeInput(new Date(Date.now() + 60_000))}
+                onChange={(e) => setScheduledAt(e.target.value)}
+                className="field w-auto py-1 text-[11px]"
+              />
+              {/* The native picker follows the OS locale; this line states the
+                  chosen moment in the app's calendar (Jalali for fa). */}
+              <span className="text-[11px] text-slate-400" dir="auto">
+                {absoluteDateTime(new Date(scheduledAt).toISOString(), lang)}
+              </span>
+            </>
           )}
         </div>
       )}
@@ -763,7 +770,7 @@ export function Composer({
         <div className="mt-2 space-y-1 rounded-xl border border-white/10 bg-black/20 p-2">
           {!scheduledItems.length ? <p className="text-[11px] text-slate-500">{t("noScheduledMessages")}</p> : scheduledItems.map((item) => (
             <div key={item.id} className="flex items-center gap-2 text-[11px]">
-              <span className="min-w-0 flex-1 truncate text-slate-300">{item.body || t("addAttachment")} · {new Date(item.scheduled_at).toLocaleString()}</span>
+              <span className="min-w-0 flex-1 truncate text-slate-300">{item.body || t("addAttachment")} · {absoluteDateTime(item.scheduled_at, lang)}</span>
               <button className="text-rose-300" onClick={() => void cancelScheduled(item.id)}>{t("cancel")}</button>
             </div>
           ))}

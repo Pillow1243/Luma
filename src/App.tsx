@@ -10,6 +10,7 @@ import { SecretBootstrap } from "./components/SecretBootstrap";
 import { ThemeProvider } from "./context/ThemeContext";
 import { ToastProvider, useToast } from "./context/ToastContext";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import MfaGate from "./components/MfaGate";
 import { LumaMark } from "./components/LumaMark";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { I18nProvider, useI18n } from "./lib/i18n";
@@ -213,6 +214,7 @@ function Shell() {
           </motion.div>
         ) : (
           <motion.div key="app" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full">
+            <MfaGate>
             {afterAuth && afterAuth !== location.pathname && location.pathname === "/" ? (
               <Navigate to={afterAuth} replace />
             ) : (
@@ -229,6 +231,7 @@ function Shell() {
                 </Routes>
               </>
             )}
+            </MfaGate>
           </motion.div>
         )}
       </AnimatePresence>

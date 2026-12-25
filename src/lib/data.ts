@@ -566,6 +566,11 @@ export async function loadChats(userId: string): Promise<ChatSummary[]> {
       mutedUntil: me?.muted_until ?? null,
       archivedAt: me?.archived_at ?? null,
       isAdmin: Boolean(me?.is_admin) || chat.created_by === userId,
+      secretMine: Boolean(me?.secret_enabled),
+      secretPeer: participantRows.some(
+        (p) => p.chat_id === chat.id && p.user_id !== userId && p.secret_enabled
+      ),
+      secretBoth: Boolean(chat.secret_mutual),
     };
   });
 
@@ -604,6 +609,28 @@ export async function getMyParticipant(chatId: string, userId: string): Promise<
     .maybeSingle();
   if (error) throw error;
   return (data as ChatParticipant | null) ?? null;
+}
+
+export type SecretModeState = { mine: boolean; peer: boolean; both: boolean };
+
+/**
+ * Flips my own secret-mode opt-in server-side and returns the resulting state
+ * of both sides. The server is the source of truth: a locally stored flag can
+ * disagree with what the peer sees, which used to make one device print
+ * "encrypted" while the other one sent plaintext.
+ */
+export async function setSecretMode(chatId: string, enabled: boolean): Promise<SecretModeState> {
+  const { data, error } = await supabase.rpc("set_secret_mode", {
+    p_chat: chatId,
+    p_enabled: enabled,
+  });
+  if (error) throw error;
+  const row = (data ?? {}) as Partial<SecretModeState>;
+  return {
+    mine: Boolean(row.mine),
+    peer: Boolean(row.peer),
+    both: Boolean(row.both ?? (row.mine && row.peer)),
+  };
 }
 
 /* -------------------------------- messages ------------------------------- */

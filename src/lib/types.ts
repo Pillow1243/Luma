@@ -33,6 +33,8 @@ export type Chat = {
   is_public: boolean;
   slow_mode_seconds?: number;
   member_limit?: number;
+  /** Derived: every participant opted into secret mode (see `set_secret_mode`). */
+  secret_mutual?: boolean;
 };
 
 export type ChatParticipant = {
@@ -44,6 +46,8 @@ export type ChatParticipant = {
   is_admin: boolean;
   muted_until: string | null;
   archived_at: string | null;
+  /** Per-participant opt-in for client-side encryption. */
+  secret_enabled?: boolean;
 };
 
 export type Message = {
@@ -84,6 +88,12 @@ export type ChatSummary = {
   mutedUntil: string | null;
   archivedAt: string | null;
   isAdmin: boolean;
+  /** My own secret-mode opt-in (server-side source of truth). */
+  secretMine: boolean;
+  /** Whether the other participant of a direct chat opted in as well. */
+  secretPeer: boolean;
+  /** Both sides opted in, so messages are encrypted end to end. */
+  secretBoth: boolean;
 };
 
 export type MessageWithMeta = Message & {

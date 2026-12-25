@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { Archive, BellOff, Hash, VolumeX } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { chatAvatarProfile, chatTitle } from "../lib/data";
-import { previewOf, shortStamp } from "../lib/format";
+import { localizeDigits, previewOf, shortStamp } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import type { ChatSummary } from "../lib/types";
 
@@ -152,7 +152,7 @@ export function ChatListItem({
                   muted ? "bg-slate-600" : "bg-luma-gradient"
                 }`}
               >
-                {summary.unreadCount > 99 ? "99+" : summary.unreadCount}
+                {localizeDigits(summary.unreadCount > 99 ? "99+" : summary.unreadCount, lang)}
               </span>
             ) : muted ? (
               <VolumeX className="sr-only" />

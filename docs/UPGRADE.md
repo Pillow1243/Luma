@@ -80,53 +80,56 @@ formatting (`fa-IR`), logical CSS directional properties (`ms-*`, `ps-*`,
   `npm run lint`, `npm run build`, `tests/browser-calls.mjs` (WebRTC smoke test),
   and live Postgres `SET LOCAL ROLE anon/authenticated` security checks.
 
-## Mutual secret mode (next step, not applied)
+## Mutual secret mode (shipped as a migration)
 
-The honest end state is a two-sided flag so the banner can say "both sides are
-encrypted" and `send-push` can skip truly-secret chats. This needs a migration;
-it is written here rather than in `supabase/migrations/` because the change that
-produced this note could not execute the database suites (no Docker in that
-environment). Apply it with `npm run test:db:all` green.
+The old note here held a draft `set_secret_mode` because the change that wrote it
+could not run the database suites. It is now a real migration:
+`supabase/migrations/20261225120000_luma_v3_secret_mode_and_session_alerts.sql`,
+together with the matching entries in `supabase/baseline/04_pending_production_changes.json`.
 
-```sql
--- 1. per-participant opt-in
-alter table public.chat_participants
-  add column if not exists secret_enabled boolean not null default false;
+What it does:
 
--- 2. caller toggles their own flag; chats.is_secret is true only when every
---    other participant of a direct chat has opted in as well
-create or replace function public.set_secret_mode(p_chat uuid, p_enabled boolean)
-returns jsonb language plpgsql security definer set search_path = '' as $function$
-declare mine boolean; peer_on boolean; both boolean;
-begin
-  if auth.uid() is null then raise exception 'Authentication required'; end if;
-  if not exists (select 1 from public.chat_participants
-                 where chat_id = p_chat and user_id = auth.uid()) then
-    raise exception 'Not a member' using errcode = '42501';
-  end if;
-  if not exists (select 1 from public.chats
-                 where id = p_chat and kind = 'direct' and not is_group) then
-    raise exception 'Secret mode is only available in direct chats';
-  end if;
+- `chat_participants.secret_enabled` — each participant owns exactly their own
+  opt-in, so one device can no longer claim "encrypted" while the other side
+  keeps sending plaintext.
+- `chats.secret_mutual` — derived flag, true only when every participant opted in.
+  `chats.is_secret` is deliberately left alone: `create_chat()` skips chats with
+  `is_secret = true` when de-duplicating a direct conversation, so reusing it would
+  fork duplicate threads.
+- `public.set_secret_mode(p_chat uuid, p_enabled boolean)` — `security definer`,
+  `set search_path = ''`, revokes `public`/`anon`, grants `authenticated`, rejects
+  non-members (errcode `42501`) and non-direct chats, and returns
+  `{ mine, peer, both }` so the UI can be honest about a one-sided setup.
+- `chat_participants_secret_sync` — after insert/delete on the membership table,
+  recompute `chats.secret_mutual` (covers a participant leaving).
+- `user_sessions_new_device` + `notify_new_session()` — a genuinely new device
+  (same `device_name` + `user_agent` unseen in the last 24 h) inserts a `system`
+  notification; the first device of a new account is skipped.
 
-  update public.chat_participants set secret_enabled = coalesce(p_enabled, false)
-   where chat_id = p_chat and user_id = auth.uid() returning secret_enabled into mine;
+Client contract: enable → `set_secret_mode(chat, true)`; render `secretPeerReady`
+when `both`, `secretDeviceBanner` when `mine && !peer`, and a "peer enabled it"
+prompt when `!mine && peer`. Keep the 24-hour TTL in the envelope so a stale
+switch cannot silently downgrade an old message.
 
-  select bool_and(secret_enabled) into both
-    from public.chat_participants where chat_id = p_chat;
-  select coalesce(bool_or(secret_enabled), false) into peer_on
-    from public.chat_participants
-   where chat_id = p_chat and user_id <> auth.uid();
+### Deploying it
 
-  update public.chats set is_secret = coalesce(both, false) where id = p_chat;
-  return jsonb_build_object('mine', mine, 'peer', peer_on, 'both', coalesce(both, false));
-end $function$;
-
-revoke all on function public.set_secret_mode(uuid, boolean) from public, anon;
-grant execute on function public.set_secret_mode(uuid, boolean) to authenticated;
+```bash
+npm run test:db:all          # replay + 86 authorization scenarios + parity
+supabase db push             # or apply the file in the SQL editor
 ```
 
-Client contract: enable → `set_secret_mode(chat, true)`; render
-`secretPeerReady` when `both`, `secretDeviceBanner` when `mine && !peer`, and a
-"peer enabled it" prompt when `!mine && peer`. Keep the 24-hour TTL in the
-envelope so a stale switch cannot silently downgrade an old message.
+`tests/db/parity.mjs` reads `04_pending_production_changes.json`; every new
+function/table/policy/grant must be listed there or the suite fails — that is why
+the two new functions and the `chat_participants` column change are also listed.
+
+## Two-factor authentication and new-device alerts (client wiring)
+
+- TOTP enrolment lives in the profile panel (`TwoFactorSection`), the challenge
+  gate is `MfaGate` in `App.tsx`. The gate fails **open** on a network error so a
+  blip can never lock a user out of their own account.
+- `src/lib/device.ts` registers this browser once per browser session and builds
+  the device label; the DB trigger turns a new device into a notification.
+- Android: both shells expose `window.LumaNative.setSecure(bool)`, which sets
+  `FLAG_SECURE` while a secret chat is open (no app-switcher thumbnail, no
+  screenshots, no screen recording). The bridge ignores calls from untrusted
+  origins.

@@ -162,10 +162,11 @@ Env vars:
 ## Build
 
 ```bash
-npm test          # IndexedDB, crypto, call, limits and idempotency unit tests
+npm test          # IndexedDB, crypto, call, limits, idempotency and Persian-locale unit tests
 npm run lint      # typecheck + eslint (react-hooks, react-refresh)
 npm run build     # typecheck + production bundle → dist/
 npm run preview   # serve the production bundle
+npm run test:perf # gzip size budget for every emitted chunk
 ```
 
 ## Testing
@@ -186,11 +187,26 @@ npm run test:db:all      # replay + authorization + production parity
 * `npm run test:db:parity` — compares the replayed schema against the captured
   production fingerprint, so repository/production drift fails the build.
 
-All three run in CI on every push and pull request. Setup and troubleshooting:
+All three run in CI on every push and pull request.
+
+### Accessibility and performance gates
+
+```bash
+npm run build
+npm run test:perf                                   # chunk/CSS size budget
+CHROME_PATH=/usr/bin/google-chrome npm run test:a11y # axe-core on the built app
+```
+
+`test:a11y` serves `dist/` with `vite preview` and runs axe-core against the
+sign-in screen in both directions/themes plus the privacy page; `serious` and
+`critical` violations fail the run. Both gates run in CI. Setup and troubleshooting:
 [docs/DB.md](docs/DB.md) and [scripts/dev-postgres.md](scripts/dev-postgres.md).
 
 Security posture, the audit that produced it, and an honest comparison with
 Telegram: **[docs/SECURITY.md](docs/SECURITY.md)**.
+
+The next-update plan (what shipped, what did not and why, and the following
+wave): **[docs/ROADMAP-fa.md](docs/ROADMAP-fa.md)** (Persian).
 
 A full review of security, UI, accessibility, Persian/RTL and performance —
 scored, with every fix tracked: **[docs/AUDIT-fa.md](docs/AUDIT-fa.md)** (Persian).
