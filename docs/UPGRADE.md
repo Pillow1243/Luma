@@ -133,3 +133,22 @@ the two new functions and the `chat_participants` column change are also listed.
   `FLAG_SECURE` while a secret chat is open (no app-switcher thumbnail, no
   screenshots, no screen recording). The bridge ignores calls from untrusted
   origins.
+
+## One-time ("view once") messages
+
+Shipped as `supabase/migrations/20261226090000_luma_v3_2_view_once_messages.sql`.
+
+- `messages.view_once` / `messages.viewed_at`; the text itself lives in
+  `message_once_secrets` (RLS enabled, **no policies**, `anon`/`authenticated`
+  revoked) so a recipient's first fetch cannot contain it.
+- `send_view_once(p_chat, p_body, p_reply_to)` writes the placeholder row and the
+  secret in one transaction; `open_view_once(p_message)` hands the text over and
+  deletes it. `viewed_at` is never client-writable, and `view_once` is not granted
+  for INSERT, so the RPC is the only door.
+- `view_once_guard()` restricts the feature to text in direct chats;
+  `once_only_guard()` refuses to attach a secret to a normal message;
+  `cleanup_view_once()` (scheduled at 04:37) burns unopened text after 7 days.
+
+Deploying: `npm run test:db:all` then `supabase db push`, exactly like the
+previous migration. Both new objects and both new columns are listed in
+`supabase/baseline/04_pending_production_changes.json`.

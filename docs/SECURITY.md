@@ -418,3 +418,19 @@ Residual risks that this wave does **not** remove:
 - `FLAG_SECURE` is Android-only; iOS/desktop still show the chat in the task
   switcher.
 - The ratchet itself still has had no independent review.
+
+## One-time messages
+
+| control | where | tested by |
+|---|---|---|
+| Plaintext is never in the `messages` row | `message_once_secrets` (RLS on, no policies, revoked from `anon`/`authenticated`) | `tests/db/security.mjs` → "A view-once body is unreadable to the recipient before opening" |
+| Reveal is exactly once, and burns the text | `open_view_once()` | "open_view_once returns the text exactly once and burns it" |
+| Sender cannot reveal their own message | `open_view_once()` | "The sender cannot open their own view-once message" |
+| Non-members cannot reveal | participant check in `open_view_once()` | "A non-member cannot open someone else's one-time message" |
+| Direct chats only, text only | `send_view_once()`, `view_once_guard()` | two scenarios incl. a privileged-writer attempt |
+| Clients cannot bypass the RPC | `view_once` is not granted for INSERT | "A client cannot insert a view-once row directly" |
+
+Residual risks: attachments are not one-time yet; the deleted text may survive in
+provider backups/WAL; and a recipient's screenshot cannot be prevented on the web
+(the Android shell's `FLAG_SECURE` only covers the app switcher and screenshots
+taken through the app).

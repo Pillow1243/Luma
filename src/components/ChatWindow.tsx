@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowDown,
+  Flame,
   Hash,
   Info,
   Loader2,
@@ -53,6 +54,7 @@ import {
   starMessage,
   toggleReaction,
   triggerPushNotification,
+  openViewOnce,
   setSecretMode as persistSecretMode,
   unstarMessage,
   uploadChatMedia,
@@ -71,6 +73,7 @@ import { useI18n } from "../lib/i18n";
 import { cacheMessages, cachedMessages } from "../lib/offline";
 import { listCalls } from "../lib/calls";
 import {
+  decryptSecretEnvelopeByViewer,
   encryptSecretMediaFile,
   encryptSecretText,
   getSecretChatInfo,
@@ -113,6 +116,10 @@ export function ChatWindow({
     }
   });
   const [secretPeerOn, setSecretPeerOn] = useState(summary.secretPeer);
+  // Revealed one-time text lives only in this component's state: never in the
+  // message cache, never in IndexedDB, so closing the window really ends it.
+  const [onceReveal, setOnceReveal] = useState<{ id: string; text: string } | null>(null);
+  const [onceBusy, setOnceBusy] = useState<string | null>(null);
   const [secretBusy, setSecretBusy] = useState(false);
   const [secretInfo, setSecretInfo] = useState<{
     code: string;
@@ -684,7 +691,7 @@ export function ChatWindow({
   );
 
   /* -------------------------------- sending ------------------------------ */
-  async function handleSend({ body, mentions }: SendPayload): Promise<boolean> {
+  async function handleSend({ body, mentions, viewOnce }: SendPayload): Promise<boolean> {
     try {
       let outgoing = body;
       let expiresAt: string | null = null;
@@ -700,12 +707,14 @@ export function ChatWindow({
       } else if (body.length > MAX_MESSAGE_CHARS) {
         throw new Error(`${t("messageTooLong")} — ${t("messageLimit")} ${MAX_MESSAGE_CHARS}`);
       }
+      if (viewOnce && kind !== "direct") throw new Error(t("viewOnceOnlyDirect"));
       const messageId = await enqueue({
         chatId,
         body: outgoing,
         replyTo: replyTo?.id ?? null,
         mentions: secretMode ? [] : mentions,
         expiresAt,
+        viewOnce: Boolean(viewOnce),
       });
       // Notification text is derived server-side from the stored message.
       // Secret chats never notify at all (see supabase/functions/send-push).
@@ -721,6 +730,56 @@ export function ChatWindow({
       );
       return false;
     }
+  }
+
+  async function revealOnce(message: MessageWithMeta) {
+    if (onceBusy) return;
+    setOnceBusy(message.id);
+    try {
+      const result = await openViewOnce(message.id);
+      if (!result.ok) {
+        // Someone else opened it first (or it expired): show the tombstone
+        // instead of pretending nothing happened.
+        markOnceConsumed(message.id);
+        toast.push(
+          result.reason === "consumed" ? t("viewOnceGone") : t("viewOnceGoneHint"),
+          "info"
+        );
+        return;
+      }
+      let text = result.body;
+      if (isSecretBody(text) && peer && kind === "direct") {
+        const payload = await decryptSecretEnvelopeByViewer(
+          meId,
+          peer.id,
+          chatId,
+          message.sender_id,
+          text,
+          { expiresAt: message.expires_at ? Date.parse(message.expires_at) : undefined }
+        );
+        if (!payload || payload.t !== "text" || !payload.text) {
+          throw new Error("Could not decrypt the one-time message on this device");
+        }
+        text = payload.text;
+      }
+      markOnceConsumed(message.id);
+      setOnceReveal({ id: message.id, text });
+    } catch (error) {
+      toast.push((error as Error).message || "Could not open the message", "error");
+    } finally {
+      setOnceBusy(null);
+    }
+  }
+
+  /** The row is a tombstone server-side already; mirror that locally. */
+  function markOnceConsumed(id: string) {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? { ...m, body: null, deleted_at: new Date().toISOString(), viewed_at: new Date().toISOString() }
+          : m
+      )
+    );
   }
 
   async function toggleSecret() {
@@ -1549,6 +1608,11 @@ export function ChatWindow({
                               onDiscard={() => void discard(message.id)}
                               meId={meId}
                               peerId={kind === "direct" ? peer?.id : null}
+                              onOpenOnce={
+                                message.view_once && !message.viewed_at
+                                  ? () => void revealOnce(message)
+                                  : undefined
+                              }
                             />
                           </div>
                         );
@@ -1588,6 +1652,7 @@ export function ChatWindow({
           meId={meId}
           participants={summary.participants}
           onSend={handleSend}
+          canViewOnce={kind === "direct"}
           onTyping={onTyping}
           onVoice={handleVoice}
           replyTo={replyTo}
@@ -1624,6 +1689,37 @@ export function ChatWindow({
           void loadMessages(chatId, { limit: 80 }).then(setMessages).catch(() => {});
         }}
       />
+
+      {/* One-time reveal. Nothing here is cached: closing the dialog drops the
+          only copy the client has. */}
+      <Modal
+        open={onceReveal !== null}
+        onClose={() => setOnceReveal(null)}
+        title={t("viewOnceBadge")}
+      >
+        {onceReveal && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-amber-300/30 bg-amber-400/10 p-4">
+              <p
+                dir="auto"
+                className="max-h-[46vh] overflow-y-auto whitespace-pre-wrap break-words text-[14px] leading-relaxed text-white"
+              >
+                {onceReveal.text}
+              </p>
+            </div>
+            <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-amber-200/90">
+              <Flame className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {t("viewOnceWarn")}
+            </p>
+            <button
+              onClick={() => setOnceReveal(null)}
+              className="btn btn-primary w-full py-2.5 text-[13px]"
+            >
+              {t("close")}
+            </button>
+          </div>
+        )}
+      </Modal>
 
       {/* Safety Number + Emoji Verification Modal */}
       <Modal

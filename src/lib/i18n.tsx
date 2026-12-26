@@ -464,6 +464,18 @@ const V3 = {
     twoFactorUnavailable: "This browser could not start two-factor enrolment.",
     twoFactorOnBadge: "2FA on",
     addAnotherDevice: "Add another device",
+    viewOnceOff: "One-time",
+    viewOnceOn: "One-time: on",
+    viewOnceHint: "Text only, direct chats. The server deletes the text the moment your contact opens it.",
+    viewOnceBadge: "One-time message",
+    viewOnceSent: "waiting to be opened",
+    viewOnceOpened: "opened · deleted",
+    viewOnceReveal: "Tap to view once",
+    viewOnceWarn:
+      "This is the only time you will see this text. It is gone from the server as soon as you close this window.",
+    viewOnceGone: "This one-time message is gone",
+    viewOnceGoneHint: "It was opened once and deleted. Neither side can read it again.",
+    viewOnceOnlyDirect: "One-time messages work in direct chats only",
   },
   fa: {
     secretBothToast: "حالت مخفی برای هر دو طرف فعال است — کد امنیتی را مقایسه کنید.",
@@ -499,6 +511,18 @@ const V3 = {
     twoFactorUnavailable: "این مرورگر نتوانست راه‌اندازی ورود دومرحله‌ای را شروع کند.",
     twoFactorOnBadge: "۲FA فعال",
     addAnotherDevice: "افزودن دستگاه دیگر",
+    viewOnceOff: "یک‌بارمصرف",
+    viewOnceOn: "یک‌بارمصرف: روشن",
+    viewOnceHint: "فقط متن، فقط گفتگوی دو‌نفره. سرور به‌محض باز شدن توسط مخاطب، متن را پاک می‌کند.",
+    viewOnceBadge: "پیام یک‌بارمصرف",
+    viewOnceSent: "در انتظار باز شدن",
+    viewOnceOpened: "باز شد · پاک شد",
+    viewOnceReveal: "برای دیدن یک‌بار ضربه بزنید",
+    viewOnceWarn:
+      "این تنها باری است که این متن را می‌بینید. به‌محض بستن این پنجره، متن از سرور پاک می‌شود.",
+    viewOnceGone: "این پیام یک‌بارمصرف پاک شده است",
+    viewOnceGoneHint: "یک‌بار باز و سپس حذف شد؛ هیچ‌کدام از دو طرف دیگر نمی‌توانند آن را بخوانند.",
+    viewOnceOnlyDirect: "پیام یک‌بارمصرف فقط در گفتگوی دو‌نفره ممکن است",
   },
 } as const;
 

@@ -633,6 +633,40 @@ export async function setSecretMode(chatId: string, enabled: boolean): Promise<S
   };
 }
 
+/* ------------------------------ view once -------------------------------- */
+
+/**
+ * Sends a one-time message. The text never travels as a normal `messages` row:
+ * `send_view_once` writes a placeholder plus the secret in one transaction, so
+ * the recipient's initial fetch cannot contain the plaintext.
+ */
+export async function sendViewOnce(
+  chatId: string,
+  body: string,
+  replyTo?: string | null
+): Promise<Message> {
+  const { data, error } = await supabase.rpc("send_view_once", {
+    p_chat: chatId,
+    p_body: body,
+    p_reply_to: replyTo ?? null,
+  });
+  if (error) throw error;
+  return data as Message;
+}
+
+export type ViewOnceResult =
+  | { ok: true; body: string }
+  | { ok: false; reason: "consumed" | "missing" | "not_view_once" | "own_message" | string };
+
+/** Reveals a one-time message; the server deletes the text as it hands it over. */
+export async function openViewOnce(messageId: string): Promise<ViewOnceResult> {
+  const { data, error } = await supabase.rpc("open_view_once", { p_message: messageId });
+  if (error) throw error;
+  const row = (data ?? {}) as { ok?: boolean; body?: string; reason?: string };
+  if (row.ok && typeof row.body === "string") return { ok: true, body: row.body };
+  return { ok: false, reason: row.reason ?? "missing" };
+}
+
 /* -------------------------------- messages ------------------------------- */
 
 export async function loadMessages(
