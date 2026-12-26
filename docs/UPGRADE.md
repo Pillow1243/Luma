@@ -152,3 +152,55 @@ Shipped as `supabase/migrations/20261226090000_luma_v3_2_view_once_messages.sql`
 Deploying: `npm run test:db:all` then `supabase db push`, exactly like the
 previous migration. Both new objects and both new columns are listed in
 `supabase/baseline/04_pending_production_changes.json`.
+
+## Production deploy log — 2026-12-26
+
+The following were applied to the live project (`Luma Messenger`,
+`lnhmbjqjfrnqkpsjpszb`) through the Supabase management API, in this order, each
+inside a single transaction:
+
+1. `20261110180000_push_log.sql` — `push_log`, `cleanup_push_log()`, cron
+   `cleanup-push-log`.
+2. `20261112000000_luma_v4_privacy_scheduling_bots.sql` — privacy columns,
+   `scheduled_messages`, `message_drafts`, `chat_audit_log`, `user_sessions`,
+   `bots`/`bot_tokens`/`bot_api_logs`, `link_previews`, slow-mode guardian,
+   audit triggers, 24 RPCs, retention + cron (`publish-scheduled-messages`,
+   `cleanup-v4-retention`).
+3. `20261225120000_luma_v3_secret_mode_and_session_alerts.sql` —
+   `chat_participants.secret_enabled`, `chats.secret_mutual`, `set_secret_mode`,
+   `sync_secret_mutual`, `notify_new_session`.
+4. `20261226090000_luma_v3_2_view_once_messages.sql` — `messages.view_once` /
+   `viewed_at`, `message_once_secrets`, `send_view_once`, `open_view_once`,
+   `view_once_guard`, `once_only_guard`, `cleanup_view_once`, cron
+   `cleanup-view-once`.
+5. `20261110160000_harden_push_registration.sql` — the P0 push-endpoint takeover
+   fix (production still had the `on conflict (endpoint) do update set user_id`
+   version).
+6. `20261110190000_fix_redeem_invite_uses.sql` — invite uses are only consumed
+   when membership is actually granted.
+7. `20261110150000_reconcile_with_production.sql` (grants half) —
+   `poll_vote_counts` keeps `select` for `authenticated` and loses
+   `TRUNCATE/REFERENCES/TRIGGER/MAINTAIN`.
+
+Verification actually run against production (each inside a transaction that was
+rolled back, so no test row survives):
+
+- **view-once:** `send_view_once` stored the placeholder (`🔒`) with
+  `view_once = true`; `open_view_once` returned `{ok: true, body: "SMOKE-ONCE-TEXT"}`
+  once and `{ok: false, reason: "consumed"}` immediately after; the secret row
+  count went to 0; the message row ended with `body = null`, `viewed_at` and
+  `deleted_at` set.
+- **push takeover:** user A registered an endpoint; user B's attempt was rejected
+  with `This push endpoint belongs to another account` (42501) and the owner never
+  changed.
+- **schema:** 173 functions, 10 new tables, all 6 cron jobs active, and **zero**
+  tables in `public` without RLS; the 20 client-facing RPCs that previously
+  returned "function does not exist" now exist with `authenticated` EXECUTE and
+  no `anon` EXECUTE.
+
+Remaining step for whoever holds the DB URL:
+`node tests/db/parity.mjs --snapshot` against production, paste the result into
+`supabase/baseline/03_production_fingerprints.json`, then delete the entries in
+`04_pending_production_changes.json` (they are marked `_applied_at`). Until that
+capture happens the entries must stay, otherwise `npm run test:db:parity` fails
+because the replay legitimately contains objects the old capture does not.
