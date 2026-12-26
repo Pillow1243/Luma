@@ -294,7 +294,7 @@ placeholder: «Search chats or messages…» (`i18n: searchChats`) اما `Messe
 - [ ] تنظیمات auth سخت‌گیرانه (۸ کاراکتر، HIBP، CAPTCHA، SMTP، reauth)
 
 **۱ ماه**
-- [ ] دیپلوی مایگریشن‌های معلق + خالی‌کردن `04_pending_production_changes.json`
+- [x] دیپلوی مایگریشن‌های معلق (**انجام‌شده ۲۰۲۶-۱۲-۲۶** — v4 + secret-mode + view-once + push_log + دو اصلاح امنیتی روی پروداکشن اعمال و با اسموک‌تست تأیید شد؛ فقط recapture فینگرپرینت و خالی‌کردن `04_pending_production_changes.json` مانده)
 - [ ] آدیت مستقل E2EE (یا برچسب رسمی «آزمایشی» در همه‌جا)
 - [ ] staging + بکاپ تأییدشده + مانیتورینگ
 - [ ] تست لوکال‌سازی فارسی روی دستگاه واقعی + مرور RTL کامل

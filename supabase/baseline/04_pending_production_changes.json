@@ -81,5 +81,7 @@
     "public.scheduled_messages.scheduled_read_own:SELECT:{authenticated}": "20261112000000_luma_v4_privacy_scheduling_bots.sql adds table access policy",
     "public.scheduled_messages.scheduled_update_own:UPDATE:{authenticated}": "20261112000000_luma_v4_privacy_scheduling_bots.sql adds table access policy",
     "public.user_sessions.sessions_own:ALL:{authenticated}": "20261112000000_luma_v4_privacy_scheduling_bots.sql adds table access policy"
-  }
+  },
+  "_applied_at": "2026-12-26",
+  "_applied_note": "APPLIED to production on 2026-12-26 (see docs/UPGRADE.md \"Production deploy log\"). These entries are kept ONLY because supabase/baseline/03_production_fingerprints.json has not been recaptured since; deleting them now would make tests/db/parity.mjs fail on objects that are in fact live. Recapture the fingerprint from production, then empty functions/tables/grants/policies here."
 }
