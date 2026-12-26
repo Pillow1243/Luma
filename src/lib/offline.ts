@@ -10,6 +10,8 @@ export type OutboxEntry = {
   replyTo: string | null;
   mentions: string[];
   expiresAt: string | null;
+  /** Queued view-once messages are sent through `send_view_once`, not `sendMessage`. */
+  viewOnce?: boolean;
   createdAt: string;
   status: "queued" | "failed";
   attempts: number;

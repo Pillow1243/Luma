@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   File as FileIcon,
+  Flame,
   Forward,
   Lock,
   MoreHorizontal,
@@ -40,6 +41,54 @@ const EXTENDED_REACTIONS = [
   "🙃","🫡","🤝","👀","💯","🚀","✨","🎉","🌙","⚡","🖤","💔","🌹","☕","🍕","🎧",
 ];
 
+/**
+ * One-time text.
+ *
+ * The plaintext is never in the row: for the recipient this is a button until it
+ * is opened, and a tombstone afterwards. The sender only ever sees the state of
+ * their own message.
+ */
+function ViewOnceBlock({
+  mine,
+  opened,
+  onOpen,
+}: {
+  mine: boolean;
+  opened: boolean;
+  onOpen?: () => void;
+}) {
+  const { t } = useI18n();
+  if (opened) {
+    return (
+      <p
+        dir="auto"
+        className={`flex items-center gap-1.5 text-[13px] italic ${mine ? "text-white/70" : "text-slate-500"}`}
+      >
+        <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+        {t("viewOnceGone")}
+      </p>
+    );
+  }
+  if (mine) {
+    return (
+      <p dir="auto" className="flex items-center gap-1.5 text-[13px] text-white/80">
+        <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+        {t("viewOnceBadge")}
+      </p>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center justify-center gap-2 rounded-xl border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-[13px] font-medium text-amber-100 transition-colors hover:bg-amber-400/20"
+    >
+      <Flame className="h-4 w-4" aria-hidden="true" />
+      {t("viewOnceReveal")}
+    </button>
+  );
+}
+
 export function MessageBubble({
   message,
   mine,
@@ -68,6 +117,7 @@ export function MessageBubble({
   onDiscard,
   meId,
   peerId,
+  onOpenOnce,
 }: {
   message: MessageWithMeta;
   mine: boolean;
@@ -96,6 +146,8 @@ export function MessageBubble({
   onDiscard?: () => void;
   meId?: string;
   peerId?: string | null;
+  /** Reveals a one-time message; the server deletes the text as it is handed over. */
+  onOpenOnce?: () => void;
 }) {
   const { lang, t } = useI18n();
   const [preview, setPreview] = useState<LinkPreview | null>(null);
@@ -318,6 +370,12 @@ export function MessageBubble({
                   <X className="h-4 w-4" />
                 </button>
               </div>
+            ) : message.view_once ? (
+              <ViewOnceBlock
+                mine={mine}
+                opened={Boolean(message.viewed_at) || deleted}
+                onOpen={onOpenOnce}
+              />
             ) : deleted ? (
               <p dir="auto" className={`italic ${mine ? "text-white/70" : "text-slate-500"}`}>
                 {t("deletedMessage")}
@@ -401,6 +459,12 @@ export function MessageBubble({
               {message.pending && <span>{t("sending")}</span>}
               {message.failed && <span>{t("notSent")}</span>}
               {message.edited_at && !deleted && <span className="italic">{t("editedLabel")}</span>}
+              {message.view_once && (
+                <span className="inline-flex items-center gap-0.5">
+                  <Flame className="h-3 w-3" aria-hidden="true" />
+                  {message.viewed_at ? t("viewOnceOpened") : t("viewOnceSent")}
+                </span>
+              )}
               <span>{timeOfDay(message.created_at)}</span>
               {mine &&
                 (message.pending ? (

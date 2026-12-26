@@ -7,6 +7,7 @@ import {
   Sticker,
   AtSign,
   Check,
+  Flame,
   Loader2,
   Mic,
   Paperclip,
@@ -32,7 +33,7 @@ const EMOJI = [
   "😴","🤯","🥳","😇","😤","🤝","👀","💯","🚀","🌙","☀️","🍕","☕","🎧","📎","💬",
 ];
 
-export type SendPayload = { body: string; mentions: string[] };
+export type SendPayload = { body: string; mentions: string[]; viewOnce?: boolean };
 
 function downsampleWaveform(samples: number[], bars = 32): number[] {
   if (!samples.length) return Array.from({ length: bars }, () => 0.3);
@@ -52,6 +53,7 @@ export function Composer({
   meId,
   participants,
   onSend,
+  canViewOnce = false,
   onTyping,
   onVoice,
   replyTo,
@@ -69,6 +71,8 @@ export function Composer({
   meId: string;
   participants: Profile[];
   onSend: (payload: SendPayload) => Promise<boolean>;
+  /** Direct chats only: one-time text (server keeps the text out of the row). */
+  canViewOnce?: boolean;
   onTyping: (typing: boolean) => void;
   onVoice: (blob: Blob, durationSec: number, waveform: number[]) => void;
   replyTo?: MessageWithMeta | null;
@@ -113,6 +117,7 @@ export function Composer({
   const [draftReady, setDraftReady] = useState(false);
   const [scheduledItems, setScheduledItems] = useState<Array<{ id: string; body: string | null; scheduled_at: string }>>([]);
   const [scheduledOpen, setScheduledOpen] = useState(false);
+  const [viewOnce, setViewOnce] = useState(false);
 
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -135,6 +140,7 @@ export function Composer({
     setRecording(false);
     setMentionOpen(false);
     setScheduledAt("");
+    setViewOnce(false);
     setDraftReady(false);
     if (secret) return;
     let active = true;
@@ -283,10 +289,15 @@ export function Composer({
         toast.push("Message scheduled", "success");
         return;
       }
-      const accepted = await onSend({ body, mentions: resolveMentions(body) });
+      const accepted = await onSend({
+        body,
+        mentions: resolveMentions(body),
+        viewOnce: canViewOnce && viewOnce,
+      });
       if (!accepted) return;
       void supabase.rpc("clear_draft", { p_chat: chatId });
       setValue("");
+      setViewOnce(false);
       setEmojiOpen(false);
       setMentionOpen(false);
       onTyping(false);
@@ -411,6 +422,7 @@ export function Composer({
     const files = e.clipboardData?.files;
     if (files && files.length > 0) {
       e.preventDefault();
+      setViewOnce(false);
       onFiles(files);
     }
   }
@@ -585,6 +597,7 @@ export function Composer({
             multiple
             hidden
             onChange={(e) => {
+              if (e.target.files?.length) setViewOnce(false);
               onFiles(e.target.files);
               e.currentTarget.value = "";
             }}
@@ -637,6 +650,22 @@ export function Composer({
             >
               <Sticker className="h-4 w-4" />
             </button>
+            {canViewOnce && (
+              <button
+                onClick={() => setViewOnce((v) => !v)}
+                disabled={disabled || submitting}
+                className={`mb-1 grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors ${
+                  viewOnce
+                    ? "bg-amber-400/20 text-amber-200"
+                    : "text-slate-400 hover:text-luma-200"
+                }`}
+                aria-pressed={viewOnce}
+                aria-label={viewOnce ? t("viewOnceOn") : t("viewOnceOff")}
+                title={t("viewOnceHint")}
+              >
+                <Flame className="h-4 w-4" />
+              </button>
+            )}
             <button
               onClick={onCreatePoll}
               disabled={disabled || secret || !canUpload}
@@ -744,6 +773,7 @@ export function Composer({
             <CalendarClock className="h-3.5 w-3.5" />
             {scheduledAt ? t("cancelScheduling") : t("scheduleMessage")}
           </button>
+
           <button type="button" onClick={() => void toggleScheduled()} className="ms-auto text-[11px] text-slate-500 hover:text-slate-200">
             {scheduledOpen ? t("hideScheduled") : t("scheduledMessages")}
           </button>

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { sendMessage } from "../lib/data";
+import { sendMessage, sendViewOnce } from "../lib/data";
 import { cacheSentMessage, listOutbox, putOutbox, removeOutbox, type OutboxEntry } from "../lib/offline";
 import { useAuth } from "./AuthContext";
 import type { MessageWithMeta } from "../lib/types";
@@ -10,7 +10,14 @@ type OfflineCtx = {
   connection: ConnectionState;
   outbox: OutboxEntry[];
   /** Returns the client-generated message id (also the outbox key). */
-  enqueue: (input: { chatId: string; body: string; replyTo?: string | null; mentions?: string[]; expiresAt?: string | null }) => Promise<string>;
+  enqueue: (input: {
+    chatId: string;
+    body: string;
+    replyTo?: string | null;
+    mentions?: string[];
+    expiresAt?: string | null;
+    viewOnce?: boolean;
+  }) => Promise<string>;
   retry: (id: string) => Promise<void>;
   discard: (id: string) => Promise<void>;
 };
@@ -87,7 +94,11 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
           continue;
         }
         try {
-          const sent = await sendMessage({ chatId: entry.chatId, senderId: userId, id: entry.id, body: entry.body, replyTo: entry.replyTo, mentions: entry.mentions, expiresAt: entry.expiresAt });
+          // View-once text must go through the RPC: a plain insert cannot store
+          // the secret half, and the column is not writable by clients at all.
+          const sent = entry.viewOnce
+            ? await sendViewOnce(entry.chatId, entry.body, entry.replyTo)
+            : await sendMessage({ chatId: entry.chatId, senderId: userId, id: entry.id, body: entry.body, replyTo: entry.replyTo, mentions: entry.mentions, expiresAt: entry.expiresAt });
           const message: MessageWithMeta = { ...sent, sender: profile ?? undefined, reactions: [] };
           await cacheSentMessage(userId, message).catch(() => {});
           await removeOutbox(entry.id);
@@ -123,7 +134,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
 
   const enqueue = useCallback<OfflineCtx["enqueue"]>(async (input) => {
     if (!userId) throw new Error("Sign in to send a message");
-    const entry: OutboxEntry = { id: crypto.randomUUID(), userId, chatId: input.chatId, body: input.body, replyTo: input.replyTo ?? null, mentions: input.mentions ?? [], expiresAt: input.expiresAt ?? null, createdAt: new Date().toISOString(), status: "queued", attempts: 0, nextAttemptAt: 0 };
+    const entry: OutboxEntry = { id: crypto.randomUUID(), userId, chatId: input.chatId, body: input.body, replyTo: input.replyTo ?? null, mentions: input.mentions ?? [], expiresAt: input.expiresAt ?? null, viewOnce: input.viewOnce ?? false, createdAt: new Date().toISOString(), status: "queued", attempts: 0, nextAttemptAt: 0 };
     // Persist before clearing the composer. Failure leaves the user's draft intact.
     await putOutbox(entry);
     announce();

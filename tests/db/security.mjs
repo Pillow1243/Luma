@@ -1083,6 +1083,108 @@ async function main() {
       return still.rowCount === 1;
     }));
 
+  /* ---------------- 9b. view-once messages ----------------------------- */
+
+  await scenario(db, "A view-once body is unreadable to the recipient before opening", async (c) => {
+    await as(c, U.alice);
+    const sent = await allowed(c, `select public.send_view_once($1,$2,null) as row`, [
+      F.direct,
+      "one-time text",
+    ]);
+    const id = sent.rows[0]?.row?.id;
+    if (!id) return false;
+    F.onceMessage = id;
+
+    // The timeline row is visible (as a placeholder) to the recipient ...
+    await c.query("savepoint v1");
+    await as(c, U.boris);
+    const visible = await allowed(c, `select id, body, view_once, viewed_at from messages where id=$1`, [id]);
+    if (visible.rowCount !== 1) return false;
+    if (visible.rows[0].body !== "🔒") return false;
+    if (visible.rows[0].view_once !== true || visible.rows[0].viewed_at !== null) return false;
+
+    // ... but the plaintext table itself is unreachable.
+    const deniedRead = await denied(c, `select body from message_once_secrets where message_id=$1`, [id]);
+    await c.query("release savepoint v1");
+    return deniedRead;
+  });
+
+  await scenario(db, "open_view_once returns the text exactly once and burns it", async (c) => {
+    if (!F.onceMessage) return false;
+    await as(c, U.boris);
+    const first = await allowed(c, `select public.open_view_once($1) as r`, [F.onceMessage]);
+    const row = first.rows[0]?.r;
+    if (!row || row.ok !== true || row.body !== "one-time text") return false;
+
+    const second = await allowed(c, `select public.open_view_once($1) as r`, [F.onceMessage]);
+    if (second.rows[0]?.r?.ok !== false) return false;
+    if (second.rows[0]?.r?.reason !== "consumed") return false;
+
+    // The secret is gone and the timeline entry is a tombstone.
+    const secrets = await allowed(c, `select 1 from message_once_secrets where message_id=$1`, [
+      F.onceMessage,
+    ]);
+    if (!empty(secrets)) return false;
+    const tombstone = await allowed(c, `select body, deleted_at from messages where id=$1`, [F.onceMessage]);
+    return tombstone.rows[0]?.body === null && tombstone.rows[0]?.deleted_at !== null;
+  });
+
+  await scenario(db, "The sender cannot open their own view-once message", async (c) => {
+    await as(c, U.alice);
+    const sent = await allowed(c, `select public.send_view_once($1,$2,null) as row`, [
+      F.direct,
+      "sender only",
+    ]);
+    const id = sent.rows[0]?.row?.id;
+    if (!id) return false;
+    const r = await allowed(c, `select public.open_view_once($1) as r`, [id]);
+    return r.rows[0]?.r?.ok === false && r.rows[0]?.r?.reason === "own_message";
+  });
+
+  await scenario(db, "A non-member cannot open someone else's view-once message", async (c) => {
+    await as(c, U.alice);
+    const sent = await allowed(c, `select public.send_view_once($1,$2,null) as row`, [
+      F.direct,
+      "not for carol",
+    ]);
+    const id = sent.rows[0]?.row?.id;
+    if (!id) return false;
+    await c.query("savepoint v2");
+    await as(c, U.carol);
+    const blocked = await denied(c, `select public.open_view_once($1)`, [id]);
+    await c.query("release savepoint v2");
+    return blocked;
+  });
+
+  await scenario(db, "View-once messages are rejected in group chats", async (c) => {
+    await as(c, U.alice);
+    return denied(c, `select public.send_view_once($1,$2,null)`, [F.group, "group surprise"]);
+  });
+
+  await scenario(db, "A client cannot insert a view-once row directly", async (c) => {
+    // The column is not granted on purpose: send_view_once() is the only door,
+    // so the placeholder and the secret always land in the same transaction.
+    await as(c, U.alice);
+    return denied(
+      c,
+      `insert into messages (chat_id, sender_id, body, view_once) values ($1,$2,'text',true)`,
+      [F.direct, U.alice]
+    );
+  });
+
+  await scenario(db, "view_once_guard rejects attachments even for privileged writers", async (c) => {
+    await c.query("savepoint v3");
+    await as(c, U.alice, "service_role");
+    const blocked = await denied(
+      c,
+      `insert into messages (chat_id, sender_id, body, media_path, media_name, media_type, view_once)
+       values ($1,$2,'🔒','media/x.png','x.png','image/png',true)`,
+      [F.direct, U.alice]
+    );
+    await c.query("release savepoint v3");
+    return blocked;
+  });
+
   /* ---------------- 10. SECURITY DEFINER hygiene ----------------------- */
 
   await scenario(db, "Every SECURITY DEFINER function pins search_path", async () => {

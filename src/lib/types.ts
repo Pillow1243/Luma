@@ -68,6 +68,10 @@ export type Message = {
   mentions: string[];
   media_duration: number | null;
   media_waveform: number[] | null;
+  /** Text is stored server-side until the recipient opens it exactly once. */
+  view_once?: boolean;
+  /** Set by `open_view_once`; the plaintext is already deleted at that point. */
+  viewed_at?: string | null;
 };
 
 export type Reaction = {
