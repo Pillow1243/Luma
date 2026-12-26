@@ -1093,7 +1093,6 @@ async function main() {
     ]);
     const id = sent.rows[0]?.row?.id;
     if (!id) return false;
-    F.onceMessage = id;
 
     // The timeline row is visible (as a placeholder) to the recipient ...
     await c.query("savepoint v1");
@@ -1110,23 +1109,32 @@ async function main() {
   });
 
   await scenario(db, "open_view_once returns the text exactly once and burns it", async (c) => {
-    if (!F.onceMessage) return false;
-    await as(c, U.boris);
-    const first = await allowed(c, `select public.open_view_once($1) as r`, [F.onceMessage]);
-    const row = first.rows[0]?.r;
-    if (!row || row.ok !== true || row.body !== "one-time text") return false;
+    // Every scenario is rolled back, so this one has to create its own message.
+    await as(c, U.alice);
+    const sent = await allowed(c, `select public.send_view_once($1,$2,null) as row`, [
+      F.direct,
+      "burn me",
+    ]);
+    const id = sent.rows[0]?.row?.id;
+    if (!id) return false;
 
-    const second = await allowed(c, `select public.open_view_once($1) as r`, [F.onceMessage]);
+    await c.query("savepoint o1");
+    await as(c, U.boris);
+    const first = await allowed(c, `select public.open_view_once($1) as r`, [id]);
+    const row = first.rows[0]?.r;
+    if (!row || row.ok !== true || row.body !== "burn me") return false;
+
+    const second = await allowed(c, `select public.open_view_once($1) as r`, [id]);
     if (second.rows[0]?.r?.ok !== false) return false;
     if (second.rows[0]?.r?.reason !== "consumed") return false;
 
     // The secret is gone and the timeline entry is a tombstone.
-    const secrets = await allowed(c, `select 1 from message_once_secrets where message_id=$1`, [
-      F.onceMessage,
-    ]);
+    const secrets = await allowed(c, `select 1 from message_once_secrets where message_id=$1`, [id]);
     if (!empty(secrets)) return false;
-    const tombstone = await allowed(c, `select body, deleted_at from messages where id=$1`, [F.onceMessage]);
-    return tombstone.rows[0]?.body === null && tombstone.rows[0]?.deleted_at !== null;
+    const tombstone = await allowed(c, `select body, deleted_at from messages where id=$1`, [id]);
+    const burned = tombstone.rows[0]?.body === null && tombstone.rows[0]?.deleted_at !== null;
+    await c.query("release savepoint o1");
+    return burned;
   });
 
   await scenario(db, "The sender cannot open their own view-once message", async (c) => {
