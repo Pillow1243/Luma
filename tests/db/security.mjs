@@ -1128,7 +1128,9 @@ async function main() {
     if (second.rows[0]?.r?.ok !== false) return false;
     if (second.rows[0]?.r?.reason !== "consumed") return false;
 
-    // The secret is gone and the timeline entry is a tombstone.
+    // Inspect the storage as the table owner: `authenticated` is (correctly)
+    // not allowed to read message_once_secrets at all.
+    await c.query("reset role");
     const secrets = await allowed(c, `select 1 from message_once_secrets where message_id=$1`, [id]);
     if (!empty(secrets)) return false;
     const tombstone = await allowed(c, `select body, deleted_at from messages where id=$1`, [id]);
